@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
 import {VRMLoaderPlugin,VRMCore,VRMHumanoid,VRMExpression,VRMExpressionManager,VRMExpressionMorphTargetBind,VRMUtils} from './vendor/three-vrm.module.min.js';
-import {makeAvatarMotion} from './night-avatar-motion.js?v=20261119-faces5';
+import {makeAvatarMotion} from './night-avatar-motion.js?v=20261127-last-load-final';
 
 const models={
   female:new URL('./assets/people/vivi.vrm',import.meta.url).href,
@@ -10,6 +10,10 @@ const models={
 };
 const femaleIds=new Set(['mere','window','scarf','raincoat']);
 const isFemale=person=>femaleIds.has(person.id)||Boolean(person.longHair||person.scarf||person.hood||person.prop==='cloth');
+const characterNames=['mere','window','attendant','sleeping','bluecoat','student','reader','scarf','raincoat'];
+const skinTones=['#ecd3bf','#efd3c3','#d9bda4','#dec3af','#e5ccb3','#dfc5af','#e8d2bb','#e1c1ac','#eed5be'];
+const hairTones=['#68554e','#765c65','#a49b8b','#61595c','#60656b','#6d5849','#9b8a75','#7b614e','#755b51'];
+const eyeTones=['#72928a','#82928f','#7f8175','#727b83','#7c8b93','#8c795e','#848c7a','#8b7d65','#7e8d80'];
 
 export function makeNightAvatars(scene,people,patrons,world) {
   const motion=makeAvatarMotion(T,{world,patrons});
@@ -47,7 +51,7 @@ export function makeNightAvatars(scene,people,patrons,world) {
     const rgb=[1,3,5].map(offset=>Number.parseInt(color.slice(offset,offset+2),16));
     for(let p=0;p<data.data.length;p+=4) {
       const luminance=(data.data[p]*.2126+data.data[p+1]*.7152+data.data[p+2]*.0722)/255;
-      const shade=kind==='hair'?.26+luminance*.93:.31+luminance*.82;
+      const shade=kind==='hair'?.52+luminance*.61:kind==='iris'?Math.pow(luminance,.85)*1.15:.31+luminance*.82;
       for(let channel=0;channel<3;channel++)data.data[p+channel]=Math.min(255,rgb[channel]*shade);
     }
     c.putImageData(data,0,0);
@@ -89,26 +93,12 @@ export function makeNightAvatars(scene,people,patrons,world) {
       for(let i=0;i<positions.count;i++)positions.setZ(i,.009*Math.sin(positions.getY(i)*24));
       tail.geometry.computeVertexNormals();
     }
-    const chest=vrm.humanoid.getRawBoneNode('chest');
-    if(chest&&person.id==='attendant'){
-      const apron=new T.PlaneGeometry(.31,.47,8,12);
-      const vertices=apron.attributes.position;
-      for(let i=0;i<vertices.count;i++){
-        const y=vertices.getY(i);
-        vertices.setX(i,vertices.getX(i)*(.88-y*.48));
-        vertices.setZ(i,-.013*Math.cos(vertices.getX(i)*26)+.004*Math.sin(y*39));
-      }
-      apron.computeVertexNormals();
-      mesh(chest,apron,'#4a5d58',[0,-.16,-.153]);
-      mesh(chest,new T.PlaneGeometry(.16,.09,3,3),'#61716a',[0,-.21,-.17]);
-      for(const x of [-.075,.075]){
-        const strap=mesh(chest,new T.PlaneGeometry(.022,.23),'#4a5d58',[x,.12,-.103]);
-        strap.rotation.x=.15;
-      }
-    }
     return resources;
   }
   function cloneCharacter(base,person,index) {
+    const namedIndex=characterNames.indexOf(person.id);
+    const paletteIndex=namedIndex<0?index%characterNames.length:namedIndex;
+    const skinTone=skinTones[paletteIndex],hairTone=hairTones[paletteIndex];
     base.scene.updateMatrixWorld(true);
     const body=cloneSkeleton(base.scene);
     const original=[],copied=[];
@@ -131,10 +121,19 @@ export function makeNightAvatars(scene,people,patrons,world) {
         material.outlineWidthFactor=Math.min(material.outlineWidthFactor||0,.0012);
         material.envMapIntensity=.25;
         if(/HAIR/.test(source.name) && source.map) {
-          const hair=person.id==='attendant'?'#a4a09a':person.id==='reader'?'#9f876b':person.hair;
-          material.map=tintedMap(source.map,hair,'hair');
+          material.map=tintedMap(source.map,hairTone,'hair');
           material.shadeMultiplyTexture=material.map;
           material.color?.set('#ffffff');
+          material.shadeColorFactor?.lerp(new T.Color('#a7a09c'),.28);
+        } else if(/_SKIN/.test(source.name)) {
+          material.color?.multiply(new T.Color(skinTone));
+          material.shadeColorFactor?.multiply(new T.Color(skinTone));
+        } else if(/EyeIris/.test(source.name)&&source.map) {
+          material.map=tintedMap(source.map,eyeTones[paletteIndex],'iris');
+          material.shadeMultiplyTexture=material.map;
+          material.color?.set('#ffffff');
+        } else if(/FaceBrow|FaceEyelash|FaceEyeline/.test(source.name)) {
+          material.color?.set(hairTone).multiplyScalar(/FaceBrow/.test(source.name)?.84:.63);
         } else if(/Tops|Onepice/.test(source.name)&&source.map) {
           material.map=tintedMap(source.map,person.coat,'cloth');
           material.shadeMultiplyTexture=material.map;
@@ -147,6 +146,11 @@ export function makeNightAvatars(scene,people,patrons,world) {
     });
     body.updateMatrixWorld(true);
     const bones=Object.fromEntries(Object.entries(base.humanoid.humanBones).map(([name,bone])=>[name,{node:nodes.get(bone.node)}]).filter(([,bone])=>bone.node));
+    if(bones.head){
+      bones.head.node.scale.x*=[1,.97,1.02,1.03,.99,1.01,.98,.97,1][paletteIndex];
+      bones.head.node.scale.z*=[1,1.01,.99,1.01,1,1.01,.98,1,1][paletteIndex];
+      body.updateMatrixWorld(true);
+    }
     const humanoid=new VRMHumanoid(bones,{autoUpdateHumanBones:true});
     body.add(humanoid.normalizedHumanBonesRoot);
     const expressions=new VRMExpressionManager();

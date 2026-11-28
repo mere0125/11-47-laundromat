@@ -381,3 +381,60 @@ body.in-walkthrough { overflow: hidden; }
 @media (prefers-reduced-motion:reduce) {
   #night-curtain {transition:none;}
 }
+
+#night-walkthrough .lens-story #night-journal {
+  display: inline-block;
+  min-height: 38px;
+  padding: 1px 0 4px;
+  border-bottom: 1px solid #f5d7a396;
+  border-radius: 0;
+  background: transparent;
+  color: #ffebc6;
+  font: italic 400 clamp(22px, 2.8vw, 37px)/1.04 "Instrument Serif", Georgia, serif;
+  text-shadow: 0 2px 8px #000;
+}
+#night-walkthrough .lens-story #night-journal:hover { color: #fff8e9; border-color: #fff8e9; }
+#night-goal { max-width: 38ch; margin-top: 7px; font-size: 14px; }
+#night-walkthrough[data-reading="true"] #night-journal { pointer-events: none; }
+#night-walkthrough .lens-story #walker-repair.quiet { display: none; }
+.night-dialogue[data-theme="claim"], .night-dialogue[data-theme="journal"] {
+  width: min(570px, calc(100% - 28px));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  padding: clamp(20px, 4.1vw, 38px);
+  border: 1px solid #ac8554;
+  border-radius: 2px;
+  color: #302720;
+  background: repeating-linear-gradient(0deg,#ab855405 0 1px,transparent 1px 4px),linear-gradient(135deg,#f5e8c9,#e2c89c);
+  box-shadow: 0 15px 68px #000a, 0 0 0 2px #33251440 inset;
+}
+.night-dialogue[data-theme="journal"] { background: repeating-linear-gradient(0deg,#adab8120 0 1px,transparent 1px 26px),linear-gradient(120deg,#f2edda,#e0d8bb); }
+.night-dialogue:is([data-theme="claim"],[data-theme="journal"]) h2 { color: #342620; font-size: clamp(32px,5vw,46px); margin-bottom: 12px; }
+.night-dialogue:is([data-theme="claim"],[data-theme="journal"]) .tale-speaker { color: #6d513a; font-size: 14px; }
+.night-dialogue:is([data-theme="claim"],[data-theme="journal"]) .tale-lines p { color: #382c24; }
+#night-walkthrough .night-dialogue:is([data-theme="claim"],[data-theme="journal"]) .tale-close { color: #53412e; }
+#night-walkthrough .night-dialogue:is([data-theme="claim"],[data-theme="journal"]) .tale-actions button {
+  background: #634b3020;
+  border: 1px solid #6b54325c;
+  color: #352720;
+  font-size: 14px;
+}
+#night-walkthrough .night-dialogue:is([data-theme="claim"],[data-theme="journal"]) .tale-actions button:hover { background:#69432a38; }
+#night-walkthrough .night-dialogue:is([data-theme="claim"],[data-theme="journal"]) button:focus-visible { outline-color:#6a3826; }
+.claim-stamps, .stamp-controls { display:grid; gap: 7px; margin: 14px 0; }
+.claim-stamps { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.stamp-controls { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.claim-stamp { display:grid; align-content:center; justify-items:center; gap:8px; min-height:65px; padding:7px 3px; border:1px dashed #6147317d; color:#694f3d; text-align:center; font-size:13px; }
+.claim-stamp.stamp-set { border-style:solid; color:#613523; background:#a3634624; }
+#night-walkthrough .stamp-controls button { display:grid; align-content:center; justify-items:center; gap:8px; min-height:62px; padding:6px 2px; background:#5d382415; border:1px solid #66472878; color:#3d291e; }
+#night-walkthrough .stamp-controls button:hover { background:#80503333; }
+:is(.claim-stamp,.stamp-controls button)[data-mark]::before { content:""; display:block; width:25px; height:18px; border:1.5px solid currentColor; }
+:is(.claim-stamp,.stamp-controls button)[data-mark="wash"]::before { border-top:0; border-radius:0 0 6px 6px; background:linear-gradient(transparent 35%,currentColor 36% 43%,transparent 44%); }
+:is(.claim-stamp,.stamp-controls button)[data-mark="dry"]::before { background:radial-gradient(circle, currentColor 0 7%, transparent 9% 42%, currentColor 45% 50%, transparent 53%); }
+:is(.claim-stamp,.stamp-controls button)[data-mark="fold"]::before { background:linear-gradient(90deg,transparent 48%,currentColor 49% 53%,transparent 54%),linear-gradient(transparent 48%,currentColor 49% 55%,transparent 56%); }
+:is(.claim-stamp,.stamp-controls button)[data-mark="line"]::before { border-inline:0; border-bottom:0; }
+.tale-lines .claim-feedback { min-height:1.45em; font-size:14px; color:#623d2b; }
+@media (max-width:760px) {
+  #night-goal { max-width:29ch; font-size:13px; }
+  .stamp-controls { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .night-dialogue[data-theme="claim"], .night-dialogue[data-theme="journal"] { max-height:calc(100svh - 90px); }
+}

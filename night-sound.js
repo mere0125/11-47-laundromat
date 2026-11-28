@@ -10,13 +10,14 @@ export function makeNightSound() {
   let disposed = false;
   let suspendTimer;
   let action = 0;
+  let rainLevel = 1;
 
   function drawMix() {
     if (!graph) return;
     const {context, rainGain, rainFilter, motorGain} = graph;
     const mix = mixes[currentScene];
     const now = context.currentTime;
-    for (const [parameter, value] of [[rainGain.gain, mix.rain], [rainFilter.frequency, mix.cutoff], [motorGain.gain, mix.motor]]) {
+    for (const [parameter, value] of [[rainGain.gain, mix.rain * rainLevel], [rainFilter.frequency, mix.cutoff], [motorGain.gain, mix.motor]]) {
       parameter.cancelScheduledValues(now);
       parameter.setTargetAtTime(value, now, .17);
     }
@@ -91,6 +92,11 @@ export function makeNightSound() {
     drawMix();
   }
 
+  function setRain(rateMmH) {
+    rainLevel = Number.isFinite(rateMmH) ? Math.min(1.35, Math.sqrt(Math.max(0, rateMmH) / 2)) : 1;
+    drawMix();
+  }
+
   function door() {
     if (!enabled || !graph || document.hidden || graph.context.state !== 'running') return;
     const {context, volume} = graph;
@@ -162,7 +168,7 @@ export function makeNightSound() {
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange);
-  return {enable, disable, scene, door, step, touch, dispose};
+  return {enable, disable, scene, setRain, door, step, touch, dispose};
 
   function buildGraph(context) {
     const volume = context.createGain();

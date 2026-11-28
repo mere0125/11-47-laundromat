@@ -2,7 +2,7 @@
 export function makeAvatarMotion(T, {world, patrons}) {
   const actors = new Map();
   const axisX = new T.Vector3(1, 0, 0);
-  const axisZ = new T.Vector3(0, 0, 1);
+  const axisY = new T.Vector3(0, 1, 0);
   const point = new T.Vector3();
   const parentRotation = new T.Quaternion();
   const inverseRotation = new T.Quaternion();
@@ -79,10 +79,12 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const free=['walk','idle','wait','look','talk','yield','doze'].includes(pose);
     for(const [name,rest]of figure.rest){
       if(name==='head'||name==='neck'||name.endsWith('Eye'))continue;
-      const lower=name==='hips'||name.includes('Leg')||name.includes('Foot')||name.includes('Toes');
+      const limb=name.includes('Leg')||name.includes('Foot')||name.includes('Toes');
+      if(limb)continue;
+      const lower=name==='hips';
       if(!free&&!lower)continue;
       if(!sampleClip(idle,name,figure.clock+figure.seed,clipIdle))continue;
-      if(sampleClip(walking,name,(figure.travel/figure.stride%1)*walking.duration,clipWalk))clipIdle.slerp(clipWalk,walk);
+      if(sampleClip(walking,name,figure.gaitPhase*walking.duration,clipWalk))clipIdle.slerp(clipWalk,walk);
       const correction=figure.frames.get(name);
       clipValue.copy(correction).invert().multiply(clipIdle).multiply(correction).multiply(rest.quaternion);
       figure.bones[name].quaternion.copy(clipValue);
@@ -175,17 +177,20 @@ export function makeAvatarMotion(T, {world, patrons}) {
       const footRest=invRoot.clone().multiply(foot.getWorldQuaternion(new T.Quaternion()));
       legs.push({side,upper,lower,foot,toes:bones[`${side}Toes`],a:a.distanceTo(b),b:b.distanceTo(c),
         upperAxis:lower.position.clone().normalize(),lowerAxis:foot.position.clone().normalize(),anchor,footRest,
-        lift:0,offset:0,pitch:0,vertical:a.y-c.y,planted:null,contact:false});
+        pitch:0,planted:null,contact:false,
+        swing:null,renderTarget:null,previousPhase:0,plantYaw:0});
     }
     const styleIndex = profiles.indexOf(id);
     const style = styleIndex < 0 ? actors.size % 9 : styleIndex;
     const seed = style * 1.713 + .47;
     const figure = {id,vrm,root,actor:root,bones,rest,frames,legs,arms:armRigs,person,style,seed,scale:Math.max(.001,rootScale.y),
-      lastX:null,lastZ:null,travel:seed*.11,walk:0,pose:'idle',age:0,clock:0,
+      lastX:null,lastZ:null,walk:0,pose:'idle',age:0,clock:0,
       blinkAt:1.3+style*.31,blinkStart:-10,gestureAt:3.5+style*.74,
       gestureStart:-10,gestureDuration:0,gestureKind:style%4,weight:0,weightTarget:0,
       headYaw:0,headPitch:0,bodyLean:0,lookTarget:new T.Object3D(),phone:makePhone(root),
-      stride:.78+(style%4)*.025};
+      stride:.58,gaitPhase:.18,gaitActive:false,nextLead:1,stoppedFor:0,
+      startDistance:0,speed:0,velocityX:0,velocityZ:0,travelYaw:0,yawVelocity:0,
+      hipDrop:0,turnFoot:0,previousPose:new Map(),poseInitialized:false};
     if(vrm.lookAt) vrm.lookAt.target=figure.lookTarget;
     actors.set(id,figure);
     updateFigure(figure,null,0,0);
@@ -212,98 +217,164 @@ export function makeAvatarMotion(T, {world, patrons}) {
     if(mind?.phase?.endsWith('wait'))return 'wait';
     return 'idle';
   }
-  function solveFeet(figure) {
-    const {root,bones,legs}=figure;
-    root.updateWorldMatrix(true,true);
-    root.getWorldQuaternion(rootRotation);root.getWorldPosition(rootPosition);
-    const hipParentScale=bones.hips.parent.getWorldScale(rootScale).y || 1;
-    let hipDip=0;
-    for (const leg of legs) {
-      const reach=Math.max(.1,leg.a+leg.b-.006);
-      const forward=leg.offset;
-      const required=leg.vertical-Math.sqrt(Math.max(.01,reach*reach-forward*forward));
-      hipDip=Math.max(hipDip,required);
-    }
-    bones.hips.position.y-=Math.max(0,hipDip)/hipParentScale;
-    root.updateWorldMatrix(true,true);
-    for (const leg of legs) {
-      leg.upper.getWorldPosition(hipPosition);
-      const contactZ=leg.pitch>0?.135:-.047;
-      const soleHeight=leg.anchor.y;
-      const rollLift=Math.max(0,soleHeight*(Math.cos(leg.pitch)-1)+contactZ*Math.sin(leg.pitch));
-      footTarget.set(leg.anchor.x,leg.anchor.y+leg.lift+rollLift,leg.anchor.z+leg.offset).applyQuaternion(rootRotation).add(rootPosition);
-      direction.copy(footTarget).sub(hipPosition);
-      const distance=clamp(direction.length(),.03,leg.a+leg.b-.001);
-      direction.normalize();
-      bend.copy(axisZ).applyQuaternion(rootRotation);
-      bend.addScaledVector(direction,-bend.dot(direction)).normalize();
-      const along=(leg.a*leg.a+distance*distance-leg.b*leg.b)/(2*distance);
-      const height=Math.sqrt(Math.max(0,leg.a*leg.a-along*along));
-      kneeTarget.copy(hipPosition).addScaledVector(direction,along).addScaledVector(bend,height);
-      aimBone(leg.upper,leg.upperAxis,kneeTarget);
-      aimBone(leg.lower,leg.lowerAxis,footTarget);
-      leg.foot.parent.getWorldQuaternion(parentRotation);
-      rollRotation.setFromAxisAngle(axisX,leg.pitch);
-      targetRotation.copy(rootRotation).multiply(rollRotation).multiply(leg.footRest);
-      leg.foot.quaternion.copy(parentRotation).invert().multiply(targetRotation);
-      if(leg.toes)rotate(figure,`${leg.side}Toes`,-Math.max(0,leg.pitch)*.7,0,0);
-    }
+  function landingPoint(leg, ahead, yaw, result) {
+    result.set(leg.anchor.x, leg.anchor.y, leg.anchor.z + ahead);
+    result.applyAxisAngle(axisY, yaw).add(rootPosition);
+    return result;
   }
-  function groundAuthoredFeet(figure,moving){
-    const {root,bones,legs}=figure;
-    root.updateWorldMatrix(true,true);root.getWorldPosition(rootPosition);root.getWorldQuaternion(rootRotation);
-    const actual=[];
-    let floorShift=Infinity;
-    for(const leg of legs){
-      const ankle=leg.foot.getWorldPosition(new T.Vector3());
-      const relativeY=ankle.y-rootPosition.y-leg.anchor.y;
-      floorShift=Math.min(floorShift,relativeY);
-      actual.push({leg,ankle,relativeY,orientation:leg.foot.getWorldQuaternion(new T.Quaternion())});
+  function beginStep(figure, leg, cycle, turn = false) {
+    const yaw = turn ? figure.root.rotation.y : figure.travelYaw;
+    const front = turn ? 0 : figure.stride * .31;
+    const remaining = turn ? 0 : figure.stride * (1 - cycle);
+    const end = landingPoint(leg, front + remaining, yaw, new T.Vector3());
+    leg.swing = {
+      start: (leg.actualTarget || leg.renderTarget).clone(), end, startPhase: cycle, progress: 0,
+      elapsed: 0, duration: turn ? .30 : .20, turn, stopping: false, landingYaw: yaw
+    };
+    leg.contact = false;
+    leg.planted = null;
+    leg.deferredStep = false;
+    leg.renderTarget.copy(leg.swing.start);
+  }
+  function smoothBodyPose(figure, dt) {
+    const alpha = figure.poseInitialized ? 1 - Math.exp(-dt * 13) : 1;
+    for (const [name] of figure.rest) {
+      if (name.includes('Leg') || name.includes('Foot') || name.includes('Toes')) continue;
+      if (name === 'head' || name === 'neck' || name.endsWith('Eye')) continue;
+      const node = figure.bones[name];
+      const previous = figure.previousPose.get(name);
+      if (previous) node.quaternion.copy(previous.slerp(node.quaternion, alpha));
+      else figure.previousPose.set(name, node.quaternion.clone());
     }
-    if(!Number.isFinite(floorShift))return;
-    const scale=bones.hips.parent.getWorldScale(rootScale).y||1;
-    bones.hips.position.y-=floorShift/scale;
-    root.updateWorldMatrix(true,true);
-    const goals=[];
-    let supportDip=0;
-    for(const {leg,ankle,relativeY,orientation}of actual){
-      const contact=relativeY-floorShift<.024;
-      ankle.y=rootPosition.y+leg.anchor.y+clamp(relativeY-floorShift,0,.095);
-      if(contact){
-        if(!leg.contact||!leg.planted||Math.abs(angle(root.rotation.y-(leg.plantYaw??root.rotation.y)))>.20){
-          leg.planted=ankle.clone();leg.plantYaw=root.rotation.y;
-        }
-        if(moving&&leg.planted.distanceTo(ankle)>.34)leg.planted.copy(ankle);
-        leg.planted.y=rootPosition.y+leg.anchor.y;
-        footTarget.copy(leg.planted);
-      }else{
-        leg.planted=null;footTarget.copy(ankle);
+    figure.poseInitialized = true;
+  }
+  function solveNaturalFeet(figure, dt) {
+    const {root, bones, legs} = figure;
+    root.updateWorldMatrix(true, true);
+    root.getWorldQuaternion(rootRotation);
+    root.getWorldPosition(rootPosition);
+    for (const leg of legs) {
+      if (leg.renderTarget) continue;
+      leg.planted = landingPoint(leg, 0, root.rotation.y, new T.Vector3());
+      leg.renderTarget = leg.planted.clone();
+      leg.plantYaw = root.rotation.y;
+      leg.contact = true;
+    }
+    // A body turn includes a small repositioning step instead of rotating a planted shoe.
+    if (!figure.gaitActive && !legs.some(leg => leg.swing)) {
+      const needsTurn = legs.some(leg => Math.abs(angle(root.rotation.y - leg.plantYaw)) > .32);
+      if (needsTurn && legs.length) {
+        const index = figure.turnFoot % legs.length;
+        beginStep(figure, legs[index], 0, true);
+        figure.turnFoot = (index + 1) % legs.length;
       }
-      leg.contact=contact;
-      goals.push({leg,target:footTarget.clone(),orientation,contact});
-      leg.upper.getWorldPosition(hipPosition);
-      const horizontal=(hipPosition.x-footTarget.x)**2+(hipPosition.z-footTarget.z)**2;
-      const reach=leg.a+leg.b-.005;
-      const height=Math.sqrt(Math.max(.01,reach*reach-horizontal));
-      supportDip=Math.max(supportDip,hipPosition.y-footTarget.y-height);
     }
-    bones.hips.position.y-=clamp(supportDip,0,.13)/scale;
-    root.updateWorldMatrix(true,true);
-    for(const {leg,target,orientation,contact}of goals){
-      footTarget.copy(target);
+    const goals = [];
+    const stance = .62;
+    for (const [index, leg] of legs.entries()) {
+      const cycle = (figure.gaitPhase + index * .5) % 1;
+      const otherSwing = legs.some(other => other !== leg && other.swing && other.swing.progress < .90);
+      const startDue = cycle >= stance && (leg.previousPhase < stance || leg.deferredStep);
+      if (figure.gaitActive && !leg.swing && startDue && otherSwing) leg.deferredStep = true;
+      if (figure.gaitActive && !leg.swing && startDue && !otherSwing) {
+        beginStep(figure, leg, cycle);
+      }
+      let pitch = 0;
+      if (leg.swing) {
+        const swing = leg.swing;
+        swing.elapsed += dt;
+        if (swing.turn) {
+          swing.progress = clamp(swing.elapsed / swing.duration, 0, 1);
+        } else if (figure.gaitActive && !swing.stopping) {
+          const passed = cycle < swing.startPhase ? 1 : (cycle - swing.startPhase) / Math.max(.01, 1 - swing.startPhase);
+          swing.progress = Math.max(swing.progress, clamp(passed, 0, 1));
+          if (swing.progress < .72) {
+            const remaining = figure.stride * Math.max(0, 1 - cycle);
+            landingPoint(leg, figure.stride * .31 + remaining, figure.travelYaw, point);
+            swing.end.lerp(point, 1 - Math.exp(-dt * 10));
+            swing.landingYaw += angle(figure.travelYaw - swing.landingYaw) * (1 - Math.exp(-dt * 9));
+          }
+        } else {
+          if (!swing.stopping) {
+            swing.stopping = true;
+            swing.stopFrom = swing.progress;
+            swing.elapsed = 0;
+            const forward = direction.set(Math.sin(figure.travelYaw), 0, Math.cos(figure.travelYaw));
+            const ahead = clamp(point.copy(leg.renderTarget).sub(rootPosition).dot(forward), -.08, .13);
+            swing.stopTarget = landingPoint(leg, ahead, figure.travelYaw, new T.Vector3());
+          }
+          const finish = smooth(clamp(swing.elapsed / .20, 0, 1));
+          swing.progress = swing.stopFrom + (1 - swing.stopFrom) * finish;
+          swing.end.lerp(swing.stopTarget, 1 - Math.exp(-dt * 15));
+        }
+        const progress = smooth(swing.progress);
+        footTarget.copy(swing.start).lerp(swing.end, progress);
+        const lift = swing.turn ? .028 : .030 + clamp(figure.speed / .8, 0, 1) * .030;
+        footTarget.y += Math.sin(swing.progress * Math.PI) ** 1.35 * lift;
+        pitch = -Math.sin(swing.progress * Math.PI) * .08;
+        const gap = leg.renderTarget.distanceTo(footTarget);
+        if (gap > 0) leg.renderTarget.lerp(footTarget, Math.min(1, dt * Math.max(2.1, figure.speed * 3.2) / gap));
+        if (swing.progress >= .999 && leg.renderTarget.distanceTo(swing.end) < .006) {
+          leg.planted = leg.renderTarget.clone();
+          leg.planted.y = rootPosition.y + leg.anchor.y;
+          leg.plantYaw = swing.landingYaw;
+          leg.swing = null;
+          leg.contact = true;
+          figure.nextLead = index === 0 ? 1 : 0;
+        }
+      } else {
+        footTarget.copy(leg.planted);
+        if (figure.gaitActive) {
+          const heel = 1 - smooth(clamp(cycle / .11, 0, 1));
+          const toe = smooth(clamp((cycle - .48) / .14, 0, 1));
+          pitch = -heel * .07 + toe * .13;
+        }
+        leg.renderTarget.copy(footTarget);
+      }
+      leg.previousPhase = cycle;
+      leg.pitch = mix(leg.pitch, pitch, dt, 18);
+      footTarget.copy(leg.renderTarget);
+      if (!leg.swing) {
+        const contactZ = leg.pitch > 0 ? .13 : -.045;
+        footTarget.y += Math.max(0, leg.anchor.y * (Math.cos(leg.pitch) - 1) + contactZ * Math.sin(leg.pitch));
+      }
+      const yaw = leg.swing ? leg.swing.landingYaw : leg.plantYaw;
+      if(!leg.actualTarget)leg.actualTarget=new T.Vector3();
+      leg.actualTarget.copy(footTarget);
+      goals.push({leg, target: footTarget.clone(), yaw});
+    }
+    // The pelvis rises over the supporting leg, then lowers as the next foot reaches out.
+    let requiredDrop = .006;
+    for (const {leg, target} of goals) {
       leg.upper.getWorldPosition(hipPosition);
-      direction.copy(footTarget).sub(hipPosition);
-      const distance=clamp(direction.length(),.03,leg.a+leg.b-.001);
+      const horizontal = (hipPosition.x - target.x) ** 2 + (hipPosition.z - target.z) ** 2;
+      const reach = leg.a + leg.b - .006;
+      const height = Math.sqrt(Math.max(.01, reach * reach - horizontal));
+      requiredDrop = Math.max(requiredDrop, hipPosition.y - target.y - height);
+    }
+    figure.hipDrop = mix(figure.hipDrop, clamp(requiredDrop, 0, .12), dt, 10);
+    const drop = Math.max(requiredDrop, figure.hipDrop);
+    const scale = bones.hips.parent.getWorldScale(rootScale).y || 1;
+    bones.hips.position.y -= clamp(drop, 0, .13) / scale;
+    root.updateWorldMatrix(true, true);
+    for (const {leg, target, yaw} of goals) {
+      leg.upper.getWorldPosition(hipPosition);
+      direction.copy(target).sub(hipPosition);
+      const distance = clamp(direction.length(), .03, leg.a + leg.b - .001);
       direction.normalize();
-      bend.copy(axisZ).applyQuaternion(rootRotation);
-      bend.addScaledVector(direction,-bend.dot(direction)).normalize();
-      const along=(leg.a*leg.a+distance*distance-leg.b*leg.b)/(2*distance),height=Math.sqrt(Math.max(0,leg.a*leg.a-along*along));
-      kneeTarget.copy(hipPosition).addScaledVector(direction,along).addScaledVector(bend,height);
-      aimBone(leg.upper,leg.upperAxis,kneeTarget);aimBone(leg.lower,leg.lowerAxis,footTarget);
+      bend.set(leg.side === 'left' ? .07 : -.07, 0, 1).applyQuaternion(rootRotation);
+      bend.addScaledVector(direction, -bend.dot(direction)).normalize();
+      const along = (leg.a * leg.a + distance * distance - leg.b * leg.b) / (2 * distance);
+      const height = Math.sqrt(Math.max(0, leg.a * leg.a - along * along));
+      kneeTarget.copy(hipPosition).addScaledVector(direction, along).addScaledVector(bend, height);
+      aimBone(leg.upper, leg.upperAxis, kneeTarget);
+      aimBone(leg.lower, leg.lowerAxis, target);
       leg.foot.parent.getWorldQuaternion(parentRotation);
-      const flat=rootRotation.clone().multiply(leg.footRest);
-      if(contact)orientation.slerp(flat,.76);
-      leg.foot.quaternion.copy(parentRotation).invert().multiply(orientation);
+      targetRotation.setFromAxisAngle(axisY, yaw);
+      rollRotation.setFromAxisAngle(axisX, leg.pitch);
+      targetRotation.multiply(rollRotation).multiply(leg.footRest);
+      leg.foot.quaternion.copy(parentRotation).invert().multiply(targetRotation);
+      if (leg.toes) rotate(figure, `${leg.side}Toes`, -Math.max(0, leg.pitch) * .6);
     }
   }
   function updateFigure(figure,mind,time,dt) {
@@ -312,26 +383,54 @@ export function makeAvatarMotion(T, {world, patrons}) {
     figure.person=person;
     const {root,bones,style}=figure;
     const coordinate=world(person.x,person.y);
-    const moved=figure.lastX===null?0:Math.hypot(coordinate.x-figure.lastX,coordinate.z-figure.lastZ);
+    const dx=figure.lastX===null?0:coordinate.x-figure.lastX;
+    const dz=figure.lastZ===null?0:coordinate.z-figure.lastZ;
+    const moved=Math.hypot(dx,dz);
     const distance=moved<.65?moved:0;
-    if(moved>=.65)for(const leg of figure.legs){leg.planted=null;leg.contact=false;}
+    if(moved>=.65){
+      for(const leg of figure.legs){leg.planted=null;leg.contact=false;leg.swing=null;leg.renderTarget=null;}
+      figure.gaitActive=false;figure.startDistance=0;figure.hipDrop=0;
+    }
     const speed=dt>0?distance/dt:0;
-    const moving=speed>.018;
+    const moving=speed>.025;
+    figure.speed=mix(figure.speed,speed,dt,9);
+    figure.velocityX=mix(figure.velocityX,dt>0&&distance?dx/dt:0,dt,11);
+    figure.velocityZ=mix(figure.velocityZ,dt>0&&distance?dz/dt:0,dt,11);
+    figure.stoppedFor=moving?0:figure.stoppedFor+dt;
+    figure.startDistance+=distance;
+    if(!figure.gaitActive&&figure.startDistance>.025&&figure.speed>.06){
+      figure.gaitActive=true;figure.gaitPhase=figure.nextLead===0?.68:.18;
+      for(const [index,leg]of figure.legs.entries())leg.previousPhase=Math.min((figure.gaitPhase+index*.5)%1,.619);
+    }
+    if(figure.stoppedFor>.10){figure.gaitActive=false;figure.startDistance=0;}
     figure.lastX=coordinate.x;figure.lastZ=coordinate.z;
-    figure.walk=mix(figure.walk,moving?clamp(speed/.52,0,1):0,dt,moving?10:7);
-    figure.travel+=distance;
+    figure.walk=mix(figure.walk,figure.gaitActive?clamp(.58+figure.speed*.50,.58,1):0,dt,figure.gaitActive?7:6);
+    const reach=figure.legs.length?Math.min(...figure.legs.map(leg=>leg.a+leg.b)):.8;
+    const strideTarget=reach*(.44+.47*clamp(figure.speed/.8,0,1))*(.97+(style%4)*.02);
+    figure.stride=mix(figure.stride,clamp(strideTarget,.30,.85),dt,2.4);
+    if(figure.gaitActive)figure.gaitPhase=(figure.gaitPhase+distance/figure.stride)%1;
     if(time!==0)figure.clock+=dt;
-    const pose=choosePose(figure,mind,moving||figure.walk>.18);
+    const pose=choosePose(figure,mind,figure.gaitActive||figure.walk>.18);
     if(pose!==figure.pose){figure.pose=pose;figure.age=0;}else figure.age+=dt;
     const t=figure.clock,age=figure.age,walk=figure.walk;
     const wanted=Math.PI/2-(mind?.heading??person.phase??0);
-    const turn=angle(wanted-root.rotation.y);
-    root.rotation.y+=turn*(1-Math.exp(-dt*6.5));
+    if(Math.hypot(figure.velocityX,figure.velocityZ)>.07)figure.travelYaw=Math.atan2(figure.velocityX,figure.velocityZ);
+    let bodyWanted=figure.gaitActive?figure.travelYaw:wanted;
+    const lookDifference=angle(wanted-root.rotation.y);
+    if(!figure.gaitActive&&pose!=='talk'){
+      bodyWanted=Math.abs(lookDifference)>.52?wanted-Math.sign(lookDifference)*.20:root.rotation.y;
+    }
+    const turn=angle(bodyWanted-root.rotation.y);
+    const turnSpeed=figure.gaitActive?3.6:1.35;
+    const requested=clamp(turn*5,-turnSpeed,turnSpeed);
+    figure.yawVelocity+=clamp(requested-figure.yawVelocity,-dt*11,dt*11);
+    const yawStep=figure.yawVelocity*dt;
+    root.rotation.y+=Math.abs(yawStep)>Math.abs(turn)?turn:yawStep;
     root.position.set(coordinate.x,.085,coordinate.z);
     resetBones(figure);
     let armL=.035,armR=.015,elbowL=-.13,elbowR=-.16,outL=.035,outR=-.035;
-    let lean=0,headPitch=.015,headYaw=clamp(turn*.65,-.28,.28),handTurn=0;
-    const phase=figure.travel/figure.stride;
+    let lean=0,headPitch=.015,headYaw=clamp(angle(wanted-root.rotation.y)*.75,-.55,.55),handTurn=0;
+    const phase=figure.gaitPhase;
     const strideWave=Math.sin(phase*Math.PI*2);
     const shoulderEase=strideWave*.14+Math.sin(phase*Math.PI*4+.6)*.022;
     if(pose==='walk') {
@@ -427,29 +526,9 @@ export function makeAvatarMotion(T, {world, patrons}) {
       }
       rotate(figure,`${side}ThumbProximal`,0,rig.fingerSign*.12,rig.fingerSign*-.11);
     }
-    for(const [index,leg]of figure.legs.entries()) {
-      const cycle=(phase+index*.5)%1,stance=.64,span=figure.stride*stance/2;
-      let offset=leg.offset,lift=0,pitch=0;
-      if(moving) {
-        if(cycle<stance) {
-          offset=span-cycle/stance*span*2;
-          const strike=1-smooth(clamp(cycle/.10,0,1));
-          const push=smooth(clamp((cycle-.48)/.16,0,1));
-          pitch=-strike*.095+push*.17;
-        }else {
-          const swing=(cycle-stance)/(1-stance);
-          offset=-span+smooth(swing)*span*2;
-          lift=Math.sin(swing*Math.PI)*.062;
-          pitch=-Math.sin(swing*Math.PI)*.08;
-        }
-        leg.offset=mix(leg.offset,offset,dt,22);
-      }
-      leg.lift=mix(leg.lift,lift,dt,moving?24:14);
-      leg.pitch=mix(leg.pitch,pitch,dt,moving?20:12);
-    }
-    const authored=authoredPose(figure,pose,walk);
-    if(authored)groundAuthoredFeet(figure,moving);
-    else solveFeet(figure);
+    authoredPose(figure,pose,walk);
+    smoothBodyPose(figure,dt);
+    solveNaturalFeet(figure,dt);
     root.updateWorldMatrix(true,true);
     const phone=figure.phone.group;
     phone.visible=pose==='phone';

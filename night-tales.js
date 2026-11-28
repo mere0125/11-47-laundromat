@@ -1,4 +1,6 @@
-export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMind, getMachine, onLayouts, onFollow}) {
+import {makeLastLoad} from './last-load.js?v=20261127-last-load-final';
+
+export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMind, getMachine, onLayouts, onFollow, getWeather, onRestart, onDecision, onQuest}) {
   const storageKey='11-47-night-notes-v1';
   const initial={sockFound:false,sockReturned:false,bookRead:false,lightOn:true,tokenSeen:false,note:''};
   let state={...initial};
@@ -45,16 +47,19 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
     p.textContent=text;
     lines.append(p);
   }
-  function open(by,heading,text,options=[],afterClose=null) {
+  function open(by,heading,text,options=[],settings={}) {
     previousFocus=active?previousFocus:document.activeElement;
-    closeCallback=afterClose;
+    closeCallback=settings.afterClose||null;
     active=true;
     speaker.textContent=by;
     speaker.hidden=!by;
     title.textContent=heading;
     lines.replaceChildren();
+    panel.dataset.theme=settings.theme||'conversation';
     for(const line of text) paragraph(line);
+    panel.querySelector('.stamp-controls')?.remove();
     actions.replaceChildren();
+    settings.content?.(lines,actions);
     for(const option of options) button(option.label,option.action);
     button('Keep walking',close);
     panel.hidden=false;
@@ -74,6 +79,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
     if(previousFocus?.isConnected && !previousFocus.closest('[hidden]')) previousFocus.focus({preventScroll:true});
     previousFocus=null;
   }
+  const lastLoad=makeLastLoad({open,close,onChange:onQuest,onSound,getWeather,onRestart,onDecision,getMachine});
   panel.querySelector('.tale-close').addEventListener('click',close);
   panel.addEventListener('keydown',event=>{
     if(event.key==='Escape') {event.preventDefault();event.stopPropagation();close();return;}
@@ -97,6 +103,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
       state.sockReturned ? '11:47 — Two blue socks, together again.' : 'The next line is empty.'
     ],[
       {label:'Leave a line',action:editNote},
+      {label:'The last load',action:lastLoad.journal},
       {label:'Look at tomorrow’s sketches',action:()=>{close();onLayouts?.();}}
     ]);
     if(state.note)paragraph(`Your note — ${state.note}`);
@@ -152,6 +159,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
   }
   function interact(target) {
     if(active || !target)return;
+    if(lastLoad.interact(target))return;
     if(target.kind==='person'){person(target.personId);return;}
     switch(target.id) {
       case 'blue-sock':
@@ -216,5 +224,5 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
     }
   }
   onChange?.({...state});
-  return {interact,close,get active(){return active;},get state(){return {...state};},dispose(){panel.remove();}};
+  return {interact,close,lastLoad,get active(){return active;},get state(){return {...state};},dispose(){panel.remove();}};
 }

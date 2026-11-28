@@ -323,7 +323,7 @@ export function buildStreet(THREE, parent) {
   }
 
   box(shell, [12.99, .88, .22], [0, 3.99, 5.68], jamb);
-  sign(shell, 12.78, .75, [0, 3.99, 5.797], [1536, 96], (ctx, w, h) => {
+  const mainSign = sign(shell, 12.78, .75, [0, 3.99, 5.797], [1536, 96], (ctx, w, h) => {
     const enamel = ctx.createLinearGradient(0, 0, w, h);
     enamel.addColorStop(0, '#adb8b9');
     enamel.addColorStop(.43, '#efdfc1');
@@ -365,6 +365,31 @@ export function buildStreet(THREE, parent) {
   });
   repairNotice.rotation.z = -.038;
   repairNotice.renderOrder = 6;
+  const admissionMaps=[true,false].map(open=>canvasMap(448,208,(ctx,w,h)=>{
+    ctx.fillStyle='#d9caaa';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#9e8762';ctx.lineWidth=5;ctx.strokeRect(8,8,w-16,h-16);
+    ctx.fillStyle=open?'#455d50':'#795045';ctx.textAlign='center';
+    ctx.font='bold 63px "Yu Mincho",serif';ctx.fillText(open?'受付中':'受付終了',w/2,91);
+    ctx.font='24px sans-serif';ctx.fillText(open?'COME IN':'NO NEW LOADS',w/2,154);
+    for(let i=0;i<230;i++){ctx.fillStyle=i%2?'#4f392310':'#fff1d52b';ctx.fillRect(random()*w,random()*h,random()*3+1,1);}
+  }));
+  const admissionMaterial=new THREE.MeshStandardMaterial({map:admissionMaps[0],roughness:.92,side:THREE.DoubleSide});
+  box(doorPivot,[.515,.249,.022],[.80,1.282,.045],jamb);
+  const admissionSign=face(doorPivot,.495,.229,[.80,1.282,.059],admissionMaterial);
+  const hangingWire=new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(.59,1.401,.047),new THREE.Vector3(.80,1.51,.024),new THREE.Vector3(1.01,1.401,.047)
+  ]);
+  doorPivot.add(new THREE.Line(hangingWire,new THREE.LineBasicMaterial({color:'#b9a888'})));
+  let admissionOpen=true;
+  let neonOn=true;
+  function updateSignPower(){mainSign.material.color.setScalar(neonOn?(admissionOpen?1:.48):.12);}
+  function setAdmission(open){
+    admissionOpen=Boolean(open);
+    admissionMaterial.map=admissionMaps[admissionOpen?0:1];
+    admissionMaterial.needsUpdate=true;
+    updateSignPower();
+  }
+  function setNeon(on){neonOn=Boolean(on);updateSignPower();}
   const handoverNotice = sign(shell, .55, .44, [-1.37, 1.75, 5.565], [250, 200], (ctx, w, h) => {
     ctx.fillStyle = '#e7d7b9';
     ctx.fillRect(0, 0, w, h);
@@ -475,5 +500,5 @@ export function buildStreet(THREE, parent) {
   box(group, [.59, .12, .24], [pole[0] - 1.24, 5.45, pole[1]], jamb);
   box(group, [.47, .025, .17], [pole[0] - 1.24, 5.378, pole[1]], coolTube);
 
-  return {group, shell, roof, doorPivot, repairNotice, handoverNotice};
+  return {group, shell, roof, doorPivot, repairNotice, handoverNotice, admissionSign, mainSign, setAdmission, setNeon};
 }

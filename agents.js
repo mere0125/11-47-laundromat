@@ -291,7 +291,20 @@ function chooseKnownStation(mind,kind,predicate,reason){
 }
 function decideCustomer(mind){
   const person=mind.person;
-  if(mind.phase==='done'){person.activity='laundry finished';return;}
+  if(mind.phase==='done'){
+    person.activity='laundry finished';
+    if(!person.shiftGuest)return;
+    const home=mind.landmarks.get('home');
+    if(elapsed<mind.finishedAt+person.lingerMs){
+      person.activity='sheltering a little longer';
+      mind.decision='My laundry is finished. I am waiting inside a little longer.';
+    }else if(distance(person,home)>13){
+      beginRoute(mind,home,'Heading back to the doorway where I came in.','home');
+    }else{
+      person.readyToLeave=true;
+    }
+    return;
+  }
   if(mind.phase==='seek-wash'||mind.phase==='seek-dry'){
     const cycle=mind.phase==='seek-wash'?'wash':'dry',kind=cycle==='wash'?'washer':'dryer';
     const mark=chooseKnownStation(mind,kind,m=>m.status==='available',m=>`${m.name} was free when I saw it. Going to check.`);
@@ -405,6 +418,7 @@ function cognitiveStep(dt){
     if(mind.role==='attendant')decideAttendant(mind);else decideCustomer(mind);
   }
   if(elapsed-lastAgentFrame>350){syncRoomRegister();updateNotebook();lastAgentFrame=elapsed;}
+  globalThis.laundryShiftTick?.();
 }
 
 function visionPolygon(mind){
@@ -542,8 +556,56 @@ function updateNotebook(force=false){
 
 function refreshPopulationUI(preserve=true){
   const a=document.querySelector('#select-a').value,b=document.querySelector('#select-b').value;
-  updateRegister();fillSelects();if(preserve){document.querySelector('#select-a').value=a;document.querySelector('#select-b').value=b;}
+  updateRegister();fillSelects();
+  if(preserve){
+    const stillPresent=value=>value&&(!value.startsWith('occupant:')||occupants.some(person=>`occupant:${person.id}`===value));
+    if(stillPresent(a))document.querySelector('#select-a').value=a;
+    if(stillPresent(b))document.querySelector('#select-b').value=b;
+  }
   document.querySelector('#population-count').textContent=`${occupants.length} people`;
+}
+function addGuestAt(p,id,name,template,extra={}){
+  const index=occupants.length;
+  const person={...template,...extra,id,name,attention:[...template.attention],x:p.x,y:p.y,baseX:p.x,baseY:p.y,homeX:p.x,homeY:p.y,seated:false,phase:index*.7,activity:'arriving',manualUntil:0};
+  occupants.push(person);
+  const mind=makeMind(person,index);
+  minds.set(person.id,mind);
+  mind.belief[cellIndex(person)]=1;
+  mind.landmarks.set('home',{id:'home',name:'starting place',kind:'home',x:p.x,y:p.y,status:'remembered',seenAt:elapsed,firstSeen:elapsed,visited:0});
+  senseAgent(mind);
+  return person;
+}
+function refreshGuestViews(){
+  attentionPairCache=null;
+  refreshPopulationUI();
+  syncRoomRegister();
+  computeProximity();
+  computePlacement();
+  updateComparison(true);
+  updateNotebook(true);
+}
+function admitShiftGuest(number,lingerMs){
+  if(occupants.length>=18)return false;
+  const visitor=globalThis.laundryVisitor;
+  const threshold=[{x:511,y:469},{x:483,y:466},{x:538,y:465},{x:508,y:447}];
+  const point=threshold.find(p=>!pointBlocked(p)&&occupants.every(other=>distance(other,p)>35)&&(!visitor?.active||distance(visitor,p)>30));
+  if(!point)return false;
+  addGuestAt(point,`shift-guest-${number}`,`rain check ${number}`,originalPeople[[4,7,5,8][(number-1)%4]],{shiftGuest:true,lingerMs});
+  refreshGuestViews();
+  return true;
+}
+function removeDepartedShiftGuests(){
+  let departed=0;
+  for(let i=occupants.length-1;i>=0;i--){
+    const person=occupants[i];
+    if(!person.shiftGuest||!person.readyToLeave)continue;
+    occupants.splice(i,1);
+    minds.delete(person.id);
+    roomWalks.delete(person.id);
+    departed++;
+  }
+  if(departed)refreshGuestViews();
+  return departed;
 }
 function addLateCrowd(){
   if(occupants.length>=18){note('the room is at its 18-person workshop limit');return;}
@@ -552,12 +614,12 @@ function addLateCrowd(){
   candidates.sort((a,b)=>a.rank-b.rank);let added=0;
   for(const p of candidates){
     if(added===9)break;if(occupants.some(other=>distance(other,p)<47))continue;
-    const template=originalPeople[(added+4)%originalPeople.length],index=occupants.length;
-    const person={...template,id:`arrival-${index}`,name:`late arrival ${added+1}`,attention:[...template.attention],x:p.x,y:p.y,baseX:p.x,baseY:p.y,homeX:p.x,homeY:p.y,seated:false,phase:index*.7,activity:'arriving',manualUntil:0};
-    occupants.push(person);const mind=makeMind(person,index);minds.set(person.id,mind);mind.belief[cellIndex(person)]=1;
-    mind.landmarks.set('home',{id:'home',name:'starting place',kind:'home',x:p.x,y:p.y,status:'remembered',seenAt:elapsed,firstSeen:elapsed,visited:0});senseAgent(mind);added++;
+    let index=occupants.length;
+    while(minds.has(`arrival-${index}`))index++;
+    addGuestAt(p,`arrival-${index}`,`late arrival ${added+1}`,originalPeople[(added+4)%originalPeople.length]);
+    added++;
   }
-  attentionPairCache=null;refreshPopulationUI();syncRoomRegister();updateComparison(true);updateNotebook(true);
+  refreshGuestViews();
   note(`${added} late arrivals. Each starts with a separate, mostly unknown map.`);
 }
 

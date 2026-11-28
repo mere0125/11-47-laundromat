@@ -1,27 +1,28 @@
 import {Reflector} from './vendor/Reflector.js';
 
 export function buildAtmosphere(T, scene) {
-  scene.background = new T.Color('#0d1b31');
-  scene.fog = new T.FogExp2('#0d1b31', .019);
-  const ambient = new T.HemisphereLight('#a9bfd8', '#b78154', .35);
-  const sky = new T.DirectionalLight('#8faacb', .31);
+  scene.background = new T.Color('#101b2a');
+  scene.fog = new T.FogExp2('#101b2a', .017);
+  const ambient = new T.HemisphereLight('#9eb5cd', '#94704b', .23);
+  const sky = new T.DirectionalLight('#8ba7c5', .23);
   sky.position.set(-7, 12, 9);
   scene.add(ambient, sky);
-  const luminous = new T.DirectionalLight('#ffce8a', .40);
+  const luminous = new T.DirectionalLight('#f3ce98', .29);
   luminous.position.set(0,6,1.6);
   luminous.target.position.set(1.3,0,-1);
   luminous.castShadow=true;
   luminous.shadow.mapSize.set(768,768);
   Object.assign(luminous.shadow.camera,{left:-10,right:10,top:7,bottom:-7,near:.1,far:18});
-  luminous.shadow.normalBias=.033;
+  luminous.shadow.normalBias=.022;
   scene.add(luminous,luminous.target);
   const warm = [-5.4, 0, 5.4].map(x => {
-    const light = new T.PointLight('#ffce8f', 12.5, 10, 2);
+    const light = new T.SpotLight('#f2c793', 8.0, 10, .95, .88, 2);
     light.position.set(x, 2.92, 1.55);
-    scene.add(light);
+    light.target.position.set(x*.82,.3,.55);
+    scene.add(light,light.target);
     return light;
   });
-  for (const [x, y, z, color, intensity] of [[-11,5,9,'#769ed6',112],[12,4,7,'#efc69a',72],[-4,3.55,6.2,'#b7d7fc',26],[4,3.55,6.2,'#d1ecff',27],[0,4,-9,'#779ad1',70]]) {
+  for (const [x, y, z, color, intensity] of [[-11,5,9,'#7697bf',88],[12,4,7,'#d6b58b',52],[-4,3.55,6.2,'#a7bdd6',17],[4,3.55,6.2,'#b2c7da',18],[0,4,-9,'#7895bc',54]]) {
     const light = new T.PointLight(color, intensity, 18);
     light.position.set(x,y,z);
     scene.add(light);
@@ -35,12 +36,12 @@ export function buildAtmosphere(T, scene) {
     color: '#6388b2',
     shader: {
       ...original,
-      uniforms: {...original.uniforms, seconds:{value:0}},
+      uniforms: {...original.uniforms, seconds:{value:0}, wetness:{value:1}},
       vertexShader: original.vertexShader
         .replace('varying vec4 vUv;','varying vec4 vUv; varying vec2 roadUv;')
         .replace('vUv = textureMatrix','roadUv = uv; vUv = textureMatrix'),
       fragmentShader: original.fragmentShader
-        .replace('varying vec4 vUv;','varying vec4 vUv; varying vec2 roadUv; uniform float seconds;')
+        .replace('varying vec4 vUv;','varying vec4 vUv; varying vec2 roadUv; uniform float seconds; uniform float wetness;')
         .replace('vec4 base = texture2DProj( tDiffuse, vUv );',`
           vec2 uvp = vUv.xy / vUv.w;
           float small = sin(roadUv.y * 54.0 - seconds * 2.0 + sin(roadUv.x * 110.0)) * .003;
@@ -51,7 +52,7 @@ export function buildAtmosphere(T, scene) {
           float damp = .61 + .13 * sin(roadUv.x * 63.0 + roadUv.y * 11.0) + .18 * noise;
           damp *= smoothstep(0.,.08,roadUv.x) * smoothstep(0.,.08,1.-roadUv.x);
           damp *= smoothstep(0.,.08,roadUv.y) * smoothstep(0.,.25,1.-roadUv.y);
-          base.rgb = mix(vec3(.014,.025,.044) * (.92+noise*.24), base.rgb * vec3(.49,.61,.73), damp);
+          base.rgb = mix(vec3(.018,.026,.038) * (.92+noise*.24), base.rgb * vec3(.61,.65,.70), damp * wetness);
         `)
         .replace('blendOverlay( base.rgb, color )','base.rgb')
     }
@@ -73,10 +74,11 @@ export function buildAtmosphere(T, scene) {
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute('fall',new T.Float32BufferAttribute(timing,3));
   const rain = new T.LineSegments(geometry,new T.ShaderMaterial({
-    uniforms:{seconds:{value:0}},
+    uniforms:{seconds:{value:0}, density:{value:1}},
     vertexShader:`
       attribute vec3 fall;
       uniform float seconds;
+      uniform float density;
       varying float opacity;
       void main(){
         vec3 p=position;
@@ -86,7 +88,8 @@ export function buildAtmosphere(T, scene) {
         p.x+=fall.x*fall.z*.125;
         vec4 view=modelViewMatrix*vec4(p,1.);
         bool indoors=abs(p.x)<8.1 && p.z<5.56 && p.z>-4.02 && p.y<4.55;
-        opacity=indoors?0.:mix(.085,.30,1.-min(-view.z/31.,1.))*fall.x;
+        float dropId=fract(sin(dot(position.xz,vec2(12.9898,78.233)))*43758.5453);
+        opacity=indoors?0.:mix(.085,.27,1.-min(-view.z/31.,1.))*fall.x*step(dropId,density);
         gl_Position=projectionMatrix*view;
       }`,
     fragmentShader:'varying float opacity; void main(){ if(opacity<.007) discard; gl_FragColor=vec4(.60,.76,.92,opacity); }',
@@ -94,16 +97,34 @@ export function buildAtmosphere(T, scene) {
   }));
   rain.frustumCulled = false;
   scene.add(rain);
+  let rainDensity=1;
+  let targetWetness=1;
+  let displayedWetness=1;
+  let previousTime;
   return {
+    // Visual response to the supplied observed rate, rather than a rainfall forecast.
+    setRain(rateMmH) {
+      if(rateMmH===null||rateMmH===undefined||rateMmH==='')return;
+      const rate=Number(rateMmH);
+      if(!Number.isFinite(rate))return;
+      const bounded=Math.max(0,Math.min(50,rate));
+      rainDensity=bounded===0?0:Math.min(1,Math.sqrt(bounded/12));
+      rain.material.uniforms.density.value=rainDensity;
+      // A stopped shower leaves damp pavement; the visual transition has a drying lag.
+      targetWetness=.34+.66*Math.min(1,Math.sqrt(bounded/8));
+    },
     update(time,street,scan,on,motion) {
       const seconds = motion ? time : 0;
-      rain.visible = !scan && motion;
+      rain.visible = !scan && motion && rainDensity>0;
       reflectedRoad.visible = street && !scan;
       neighborhood.visible=!scan;
       rain.material.uniforms.seconds.value = seconds;
       reflectedRoad.material.uniforms.seconds.value = seconds;
-      luminous.intensity=on?.40:.035;
-      for (const lamp of warm) lamp.intensity = on ? 12.5 : 1.4;
+      const dt=previousTime===undefined?0:Math.max(0,Math.min(1,time-previousTime));previousTime=time;
+      displayedWetness+=(targetWetness-displayedWetness)*(1-Math.exp(-dt*.22));
+      reflectedRoad.material.uniforms.wetness.value=displayedWetness;
+      luminous.intensity=on?.29:.035;
+      for (const lamp of warm) lamp.intensity = on ? 8.0 : .9;
     }
   };
 }

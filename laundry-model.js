@@ -182,7 +182,7 @@
     });
     const min = data.world(0, 0);
     const max = data.world(data.width, data.height);
-    const floor = face(group, material('#ffffff', {map: tile, roughness: .58}),
+    const floor = face(group, material('#eee4d0', {map: tile, roughness: .72, bumpMap: tile, bumpScale: .0025}),
       (min.x + max.x) / 2, floorY, (min.z + max.z) / 2, Math.abs(max.x - min.x), Math.abs(max.z - min.z));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -547,7 +547,32 @@
       const pencil = box(nightBook, material('#c3a158'), -.19, .043, .015, .009, .009, .19);
       pencil.rotation.y = -.14;
       remember('night-book', 'The night book', 'note', nightBook, new THREE.Vector3(0, .05, 0), 1.25);
+
+      // The little claim slip can be taken; its peg and the interaction remain in the room.
+      const orderPeg = new THREE.Group(); orderPeg.name = 'Amber claim peg';
+      orderPeg.position.set(w*.17,.91,d*.32); target.add(orderPeg);
+      box(orderPeg,woodEdge,0,0,.015,.27,.13,.045);
+      box(orderPeg,wood,0,.004,-.014,.254,.111,.014);
+      for(const x of [-.105,.105])roller(orderPeg,satin,x,.005,-.025,.006,.005);
+      const ticket = new THREE.Group(); ticket.name='Removable claim slip';
+      ticket.position.set(0,-.073,-.035);orderPeg.add(ticket);
+      const claimPaper=decal(384,512,ctx=>{
+        ctx.fillStyle='#d6a555';ctx.fillRect(0,0,384,512);
+        ctx.fillStyle='#8a5b2f';ctx.fillRect(17,17,350,2);
+        ctx.fillStyle='#50442f';ctx.textAlign='center';ctx.font='42px "Yu Mincho",serif';ctx.fillText('お預り票',192,95);
+        ctx.font='italic 122px cursive';ctx.fillText('47',188,278);
+        ctx.strokeStyle='#976e3f';ctx.lineWidth=2;ctx.setLineDash([7,6]);ctx.beginPath();ctx.moveTo(28,353);ctx.lineTo(356,353);ctx.stroke();
+        ctx.setLineDash([]);ctx.font='23px "Yu Mincho",serif';ctx.fillText('大切にお持ちください',192,421);
+        for(let i=0;i<180;i++){ctx.fillStyle=i%2?'#6c4e2710':'#fff4c51d';ctx.fillRect(random()*384,random()*512,1+random()*5,1);}
+      },{side:THREE.DoubleSide,roughness:.98});
+      const paper=face(ticket,claimPaper,0,-.035,-.002,.137,.185);paper.rotation.y=Math.PI;paper.rotation.z=-.055;
+      const clip=box(orderPeg,material('#b88a43',{metalness:.18,roughness:.57}),0,.027,-.043,.039,.085,.027);
+      clip.rotation.x=.12;
+      roller(orderPeg,material('#a18b62',{metalness:.58,roughness:.45}),0,.011,-.06,.014,.008);
+      storyProps.orderTicket=ticket;
+      remember('order-peg','The amber claim ticket','claim',orderPeg,new THREE.Vector3(0,-.04,-.07),1.35);
     }
+
 
     function dispenser(target, w, d) {
       const originalTarget = target, originalWidth = w;
@@ -842,6 +867,7 @@
     }
 
     function setStoryState(state = {}) {
+      if(typeof state.claimTaken==='boolean'&&storyProps.orderTicket)storyProps.orderTicket.visible=!state.claimTaken;
       if (typeof state.sockFound === 'boolean') {
         if (storyProps.sock) storyProps.sock.visible = !state.sockFound;
       }
@@ -860,7 +886,7 @@
 
     const initialMachines = Array.isArray(data.machines) ? data.machines : [...(data.machines?.values?.() || [])];
     for (const machine of initialMachines) updateMachine(machine.index, machine);
-    return {group, machines, interactables, setStoryState, updateMachine, updateLighting, updateLife, dispose() {
+    return {group, machines, interactables, storyProps, setStoryState, updateMachine, updateLighting, updateLife, dispose() {
       parent.remove(group);
       for (const item of textures) item.dispose();
       for (const item of materials) item.dispose();

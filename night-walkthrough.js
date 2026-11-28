@@ -1,12 +1,13 @@
 import * as THREE from './vendor/three.module.min.js';
-import {buildStreet} from './street-model.js?v=20261119-faces5';
-import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261119-faces5';
-import {buildPeople} from './night-people.js?v=20261119-faces5';
-import {makeNightSound} from './night-sound.js?v=20261119-faces5';
-import {makeFirstPerson} from './first-person.js?v=20261119-faces5';
-import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261119-faces5';
-import {makeNightTales} from './night-tales.js?v=20261119-faces5';
-import {makeNightAvatars} from './night-avatars.js?v=20261119-faces5';
+import {buildStreet} from './street-model.js?v=20261127-last-load-final';
+import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261127-last-load-final';
+import {buildPeople} from './night-people.js?v=20261127-last-load-final';
+import {makeNightSound} from './night-sound.js?v=20261127-last-load-final';
+import {makeFirstPerson} from './first-person.js?v=20261127-last-load-final';
+import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261127-last-load-final';
+import {makeNightTales} from './night-tales.js?v=20261127-last-load-final';
+import {makeNightAvatars} from './night-avatars.js?v=20261127-last-load-final';
+import {makeWeatherShift} from './weather-shift.js?v=20261127-last-load-final';
 
 const stage=document.querySelector('#night-walkthrough');
 const surface=document.querySelector('#night-lens');
@@ -94,10 +95,14 @@ function mount(renderer) {
   let studioReturn=false,picked=null,dragging=null,joystick=null;
   let turn=-.32,orbit=turn,raised=2.05,range=1,manual=false;
   let turnFrom=0,motionStart=0,motionDuration=0,openAngle=0;
-  let last=0,lastLabels=0,lastTarget=0,lampLast,walked=0,target=null;
+  let last=0,lastLabels=0,lastTarget=0,lampLast,neonLast,walked=0,target=null;
   let ending=false;
   let departing=false;
   let scanAngle=.6,scanHeight=9;
+  const weather=makeWeatherShift({});
+  let shift=weather.capture('rainy');
+  let nextGuest=Infinity,attempts=0,arrived=0,turnedAway=0,departed=0,admission=true;
+  let questStep='find',questHint='Look for the amber claim ticket beside the night book.';
   const smooth=k=>k*k*k*(k*(k*6-15)+10);
   const easing=(value,a,b)=>smooth(Math.min(1,Math.max(0,(value-a)/(b-a))));
   const angleGap=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
@@ -119,13 +124,24 @@ function mount(renderer) {
     },
     onChange:state=>{
       room.setStoryState?.(state);
-      find('night-pocket').hidden=!state.sockFound||state.sockReturned;
+      updatePocket(state);
     },
+    onQuest:(state,step,hint)=>{
+      questStep=step;
+      questHint=hint;
+      room.setStoryState?.(state);
+      updatePocket(tales.state);
+      updateShiftText();
+    },
+    getWeather:weatherForBook,
+    onRestart:restartShift,
+    onDecision:value=>setAdmission(value==='open'),
     onSound:kind=>audio.touch(kind),
     onLayouts:openStudio,
     onFollow:focusPerson
   });
   const actions={
+    'order-peg':'Take the amber claim ticket',
     'blue-sock':'Pick up the blue sock',
     'sock-line':'Look at the lost-and-found line',
     'night-book':'Read the night book',
@@ -154,6 +170,76 @@ function mount(renderer) {
 
   function setText(node,value) {
     if(node.textContent!==value)node.textContent=value;
+  }
+  function updatePocket(state) {
+    const contents=[];
+    if(state.sockFound&&!state.sockReturned)contents.push('blue sock');
+    if(['match','return'].includes(questStep))contents.push('claim ticket 47');
+    const pocket=find('night-pocket');
+    pocket.hidden=!contents.length;
+    setText(pocket,contents.length?`In your pocket: ${contents.join(' and ')}`:'');
+  }
+  function weatherForBook() {
+    const {weather:record,policy}=shift;
+    const date=record.validAt;
+    const prefix=record.mode==='current'?'Current Tokyo weather estimate':record.hypothetical?'Dry comparison':'Rainy story setting';
+    let when='';
+    if(record.mode==='current'&&date&&!Number.isNaN(new Date(date).getTime())){
+      when=` · ${new Intl.DateTimeFormat('en',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Tokyo',timeZoneName:'short'}).format(new Date(date))}`;
+    }
+    return {shortLabel:prefix,label:`${prefix}${when}. ${record.rainRateMmH.toFixed(1)} mm/h, ${Math.round(record.temperatureC)}°C.`,arrived,turnedAway,departed,
+      liveAvailable:weather.snapshot.weather.mode==='current',
+      source:record.sourceUrl?{url:record.sourceUrl,name:'Weather data by Open-Meteo'}:null,
+      interval:Math.round(policy.arrivalIntervalSeconds),linger:Math.round(policy.lingerSeconds)};
+  }
+  function applyWeather() {
+    atmosphere.setRain?.(shift.weather.rainRateMmH);
+    audio.setRain?.(shift.weather.rainRateMmH);
+  }
+  function setAdmission(open) {
+    admission=open;
+    street.setAdmission?.(open);
+    stage.dataset.admission=open?'open':'closed';
+  }
+  function updateShiftText() {
+    setText(find('night-goal'),questHint);
+    find('watch-pink').hidden=!['return','decide'].includes(questStep);
+    stage.dataset.quest=questStep;
+    stage.dataset.arrivals=String(arrived);
+    stage.dataset.turnedAway=String(turnedAway);
+    stage.dataset.departed=String(departed);
+    stage.dataset.weather=shift.weather.hypothetical?'dry':shift.weather.mode;
+  }
+  function resetShiftClock(start) {
+    attempts=arrived=turnedAway=departed=0;
+    nextGuest=start?elapsed+shift.policy.arrivalIntervalSeconds*450:Infinity;
+    setAdmission(true);
+    tales.lastLoad.restart();
+  }
+  function restartShift(scenario) {
+    shift=weather.capture(scenario==='rain'?'rainy':scenario==='dry'?'dry':'latest',shift.weather);
+    applyWeather();
+    find('reset').click();
+    controller.setPose(doorway,-.30,-.08);
+    picked=null;
+  }
+  function shiftTick() {
+    if(nextGuest===Infinity)return;
+    const gone=removeDepartedShiftGuests();
+    if(gone){departed+=gone;updateShiftText();}
+    if(elapsed<nextGuest)return;
+    const guestNumber=attempts+1;
+    if(admission&&!admitShiftGuest(guestNumber,shift.policy.lingerSeconds*1000)){
+      nextGuest=elapsed+5000;
+      return;
+    }
+    attempts++;
+    if(admission){
+      arrived++;
+      if(visible&&mode==='shop')audio.door();
+    }else turnedAway++;
+    nextGuest=elapsed+shift.policy.arrivalIntervalSeconds*1000;
+    updateShiftText();
   }
   function unlock() {
     if(document.pointerLockElement===surface)document.exitPointerLock?.();
@@ -210,7 +296,7 @@ function mount(renderer) {
       ? 'Walk through the laundromat with W A S D or the arrow keys. Drag to look, press E or tap to interact.'
       : 'Laundromat in the rain. Drag or use the arrow keys to turn around the building.');
     scanButton.disabled=next==='entering'||next==='leaving';
-    for(const id of ['watch-attendant','watch-place','watch-dryer','watch-layouts','watch-plan','night-mouse-look','walk-out'])find(id).disabled=next!=='shop';
+    for(const id of ['watch-attendant','watch-place','watch-bench','watch-pink','watch-dryer','watch-layouts','watch-plan','night-mouse-look','walk-out'])find(id).disabled=next!=='shop';
     updateControl();
     size();
   }
@@ -263,6 +349,7 @@ function mount(renderer) {
       controller.setPose(doorway,-.30,-.08);
       camera.position.copy(controller.position);
       look.copy(controller.getLookDirection()).multiplyScalar(5).add(camera.position);
+      if(nextGuest===Infinity)resetShiftClock(true);
     } else {
       turn=orbit=0;
       manual=true;
@@ -364,7 +451,7 @@ function mount(renderer) {
         :found?'The attendant found the quiet drum.':'One quiet drum among the others.';
     setText(find('walker-repair'),text);
     find('walker-repair').classList.toggle('quiet',walked>2);
-    setText(find('night-viewpoint'),picked?'Watching the attendant':'11:47');
+    setText(find('night-viewpoint'),picked?`Watching ${picked.id==='attendant'?'the attendant':picked.name}`:'11:47');
     const note=find('shift-plan-note');
     find('walker-shift').hidden=note.hidden;
     if(!note.hidden)setText(find('walker-shift'),note.textContent);
@@ -400,7 +487,9 @@ function mount(renderer) {
       if(distance>(item.radius||2.05) || distance<.08)continue;
       const alignment=aim.dot(vector.normalize());
       if(alignment<.80)continue;
-      const score=distance+(1-alignment)*6+(item.kind==='machine'?.3:0);
+      const questTarget=(questStep==='find'&&item.id==='order-peg')||
+        (questStep==='match'&&item.machineIndex===10)||(questStep==='return'&&item.personId==='window');
+      const score=distance+(1-alignment)*8+(item.kind==='machine'?.3:0)-(questTarget&&alignment>.92?.64:0);
       if(score>=bestScore)continue;
       ray.set(camera.position,vector);
       ray.far=Math.max(.05,distance-.1);
@@ -422,7 +511,10 @@ function mount(renderer) {
     find('night-crosshair').classList.toggle('available',Boolean(target));
     surface.dataset.nearby=target?.id||'';
     if(target)setText(find('night-interact').querySelector('span'),
-      target.id==='sock-line'&&tales.state.sockFound&&!tales.state.sockReturned?'Clip the matching sock':target.label);
+      target.id==='sock-line'&&tales.state.sockFound&&!tales.state.sockReturned?'Clip the matching sock':
+        target.id==='order-peg'&&questStep!=='find'?'Look at the claim clip':
+        target.machineIndex===10&&questStep==='match'?'Match the care marks':
+        target.personId==='attendant'&&questStep==='match'?'Show the claim ticket':target.label);
   }
   function useTarget() {
     if(!canWalk())return;
@@ -497,6 +589,7 @@ function mount(renderer) {
     street.repairNotice.visible=Boolean(laundryMachines.get(10)?.fault);
     street.handoverNotice.visible=Boolean(window.laundromatHandover);
     if(lampLast!==lightsOn) {room.updateLighting(lightsOn);lampLast=lightsOn;}
+    if(neonLast!==neonOn) {street.setNeon?.(neonOn);neonLast=neonOn;}
     for(const [i,machine] of laundryMachines)room.updateMachine(i,machine,elapsed/1000);
     if(!scanning)people.update(minds,reduced.matches?0:seconds,dt);
     avatars.update(minds,reduced.matches?0:seconds,scanning?0:dt);
@@ -533,6 +626,9 @@ function mount(renderer) {
   }
 
   menuButton.addEventListener('click',toggleMenu);
+  find('night-journal').addEventListener('click',()=>tales.lastLoad.journal());
+  find('reset').addEventListener('click',()=>resetShiftClock(mode==='shop'));
+  window.laundryShiftTick=shiftTick;
   scanButton.addEventListener('click',()=>setScan(!scanning));
   find('walk-door').addEventListener('click',()=>startTransition(true));
   find('walk-out').addEventListener('click',leaveFromMenu);
@@ -540,11 +636,43 @@ function mount(renderer) {
     setScan(false);picked=null;closeMenu();
     controller.setPose(doorway,-.3,-.08);
   });
+  find('watch-bench').addEventListener('click',()=>{
+    setScan(false);picked=null;closeMenu();
+    const bench=roomTargets.find(item=>item.id==='order-peg');
+    if(!bench)return;
+    const p=bench.position;
+    viewFrom(new THREE.Vector3(p.x+.32,1.64,p.z-1.02),p);
+  });
+  find('watch-pink').addEventListener('click',()=>{
+    setScan(false);picked=null;closeMenu();
+    const person=occupants.find(item=>item.id==='window');
+    if(!person)return;
+    const p=world(person.x,person.y);
+    const at=new THREE.Vector3(p.x,1.49,p.z);
+    const options=[[1.17,0],[-1.17,0],[0,1.17],[0,-1.17],[.83,.83],[-.83,.83],[.83,-.83],[-.83,-.83]];
+    for(const [x,z] of options){
+      const point=new THREE.Vector3(p.x+x,1.64,p.z+z);
+      const tile={x:point.x/scale.x+WORLD.w/2,y:(point.z+3.9)/scale.z};
+      if(pointBlocked(tile,18)||segmentBlocked(tile,person))continue;
+      viewFrom(point,at);
+      return;
+    }
+    focusPerson(person.id);
+  });
   follow.addEventListener('click',()=>focusPerson('attendant'));
   find('watch-dryer').addEventListener('click',()=>{
     setScan(false);closeMenu();picked=null;
-    controller.setPose(new THREE.Vector3(3.02,1.64,1.65),-1.08,-.11);
+    const machine=roomTargets.find(item=>item.machineIndex===10);
+    if(machine){
+      const p=machine.position;
+      viewFrom(new THREE.Vector3(p.x-1.22,1.64,p.z+.16),p);
+    }
   });
+  function viewFrom(point,at){
+    controller.setPose(point);
+    const direction=at.clone().sub(controller.position);
+    controller.setPose(controller.position,Math.atan2(-direction.x,-direction.z),Math.atan2(direction.y,Math.hypot(direction.x,direction.z)));
+  }
   planLink.addEventListener('click',openPlan);
   find('watch-layouts').addEventListener('click',openStudio);
   find('night-interact').addEventListener('click',useTarget);
@@ -679,6 +807,8 @@ function mount(renderer) {
     find('return-to-walkthrough').hidden=true;
     find('step-outside').hidden=false;
     audio.dispose();controller.dispose();tales.dispose();
+    avatars.dispose();weather.dispose();
+    delete window.laundryShiftTick;
     if(mode==='street'||mode==='entering'||mode==='leaving') {roomPage.hidden=true;entry.hidden=false;}
     else {roomPage.hidden=false;resize();}
   },{once:true});
@@ -689,5 +819,8 @@ function mount(renderer) {
   showStage(true);
   outsideCamera(orbit,camera.position,look);
   audio.scene('street');
+  applyWeather();
+  weather.start();
+  updateShiftText();
   requestAnimationFrame(draw);
 }

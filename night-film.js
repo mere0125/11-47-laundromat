@@ -20,7 +20,7 @@ export function makeNightFilm(T, renderer) {
       vec3 bright(vec2 p){
         vec3 color=texture2D(image,p).rgb;
         float peak=max(color.r,max(color.g,color.b));
-        return mix(color,color*smoothstep(.92,2.45,peak),extract);
+        return mix(color,color*smoothstep(1.25,3.1,peak),extract);
       }
       void main(){
         vec3 sum=bright(vUv)*.227027;
@@ -32,7 +32,7 @@ export function makeNightFilm(T, renderer) {
       }`
   });
   const finish = new T.ShaderMaterial({
-    uniforms:{image:{value:frame.texture},glow:{value:glowB.texture},grain:{value:0},strength:{value:.21},scan:{value:0}},
+    uniforms:{image:{value:frame.texture},glow:{value:glowB.texture},grain:{value:0},strength:{value:.14},scan:{value:0}},
     vertexShader,
     fragmentShader:`
       uniform sampler2D image;
@@ -44,11 +44,11 @@ export function makeNightFilm(T, renderer) {
       void main(){
         vec3 color=texture2D(image,vUv).rgb+texture2D(glow,vUv).rgb*strength*(1.-scan);
         float luma=dot(color,vec3(.2126,.7152,.0722));
-        color=mix(vec3(luma),color,.97);
-        color=mix(color,color*vec3(.94,1.01,1.055),.13*(1.-smoothstep(.1,.8,luma))*(1.-scan));
+        color=mix(vec3(luma),color,.985);
+        color=mix(color,color*vec3(.97,1.,1.025),.10*(1.-smoothstep(.1,.8,luma))*(1.-scan));
         float noise=fract(sin(dot(gl_FragCoord.xy+grain,vec2(12.9898,78.233)))*43758.5453)-.5;
-        color+=noise*.0018;
-        color*=1.-.13*smoothstep(.27,.8,length((vUv-.5)*vec2(1.,.82)));
+        color+=noise*.0012;
+        color*=1.-.075*smoothstep(.27,.8,length((vUv-.5)*vec2(1.,.82)));
         gl_FragColor=vec4(max(color,0.),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -97,25 +97,25 @@ export function makeNightFilm(T, renderer) {
 
 export function makeLaundryEnvironment(T,renderer) {
   const room=new T.Scene();
-  room.background=new T.Color('#52606d');
+  room.background=new T.Color('#3c4855');
   const box=new T.Mesh(
     new T.BoxGeometry(12,7,9),
-    new T.MeshBasicMaterial({color:'#6c695d',side:T.BackSide})
+    new T.MeshBasicMaterial({color:'#575247',side:T.BackSide})
   );
   room.add(box);
   const cards=[];
   function card(w,h,color,p,rotation) {
     const material=new T.MeshBasicMaterial({color,side:T.DoubleSide});
-    material.color.multiplyScalar(3.1);
+    material.color.multiplyScalar(2.4);
     const mesh=new T.Mesh(new T.PlaneGeometry(w,h),material);
     mesh.position.set(...p);
     mesh.rotation.set(...rotation);
     cards.push(mesh);
     room.add(mesh);
   }
-  card(7,.55,'#ffe6bd',[0,3.2,.9],[-Math.PI/2,0,0]);
-  card(5,.4,'#f2debd',[-1,3.2,-2],[-Math.PI/2,0,0]);
-  card(9,2.3,'#7198bd',[0,.6,4.4],[0,0,0]);
+  card(7,.55,'#e8c998',[0,3.2,.9],[-Math.PI/2,0,0]);
+  card(5,.4,'#d9bd91',[-1,3.2,-2],[-Math.PI/2,0,0]);
+  card(9,2.3,'#6484a3',[0,.6,4.4],[0,0,0]);
   const pmrem=new T.PMREMGenerator(renderer);
   const environment=pmrem.fromScene(room,.035);
   pmrem.dispose();
