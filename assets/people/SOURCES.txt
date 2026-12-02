@@ -1,5 +1,27 @@
-Current residents: real-window.glb, real-mere.glb, real-attendant.glb,
-real-student.glb and real-regular.glb.
+Current residents: residents/*.glb, adapted from Microsoft Rocketbox
+Source: https://github.com/microsoft/Microsoft-Rocketbox
+License: MIT, Copyright (c) 2020 Microsoft
+License text: residents/ROCKETBOX-LICENSE.txt
+Original FBXs and texture sets are under Assets/Avatars/Adults in the source.
+
+window    Female_Adult_05
+attendant Male_Adult_14
+student   Male_Adult_10
+scarf     Male_Adult_03
+reader    Female_Adult_09
+bluecoat  Male_Adult_17
+sleeping  Male_Adult_13
+raincoat  Male_Adult_05
+mere      Female_Adult_07
+
+Browser exports retain one detail level of the original character meshes,
+rigs, and textures. Geometry is scaled from centimeters to meters, opaque
+color maps are packed as JPEG, and cutout surfaces use alpha-masked PNG.
+The models contain no animation tracks. The browser retargets movement
+and adds posture, gaze, foot placement and gestures at runtime.
+
+Earlier MakeHuman characters: real-window.glb, real-mere.glb,
+real-attendant.glb, real-student.glb and real-regular.glb.
 Created for the laundromat from MakeHuman body, skin, hair and garment data
 using Ara 3D Gen 0.22.0. The export is a clothed T-pose with a humanoid rig
 and facial morph targets. No embedded animation or generated imagery.

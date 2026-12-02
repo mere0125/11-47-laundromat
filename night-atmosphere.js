@@ -1,10 +1,10 @@
 import {Reflector} from './vendor/Reflector.js';
 
 export function buildAtmosphere(T, scene) {
-  scene.background = new T.Color('#101b2a');
-  scene.fog = new T.FogExp2('#101b2a', .017);
-  const ambient = new T.HemisphereLight('#9eb5cd', '#94704b', .23);
-  const sky = new T.DirectionalLight('#8ba7c5', .23);
+  scene.background = new T.Color('#0b1524');
+  scene.fog = new T.FogExp2('#0b1524', .016);
+  const ambient = new T.HemisphereLight('#98aec9', '#94704b', .23);
+  const sky = new T.DirectionalLight('#859bbb', .23);
   sky.position.set(-7, 12, 9);
   scene.add(ambient, sky);
   const luminous = new T.DirectionalLight('#f3ce98', .29);
@@ -22,7 +22,8 @@ export function buildAtmosphere(T, scene) {
     scene.add(light,light.target);
     return light;
   });
-  for (const [x, y, z, color, intensity] of [[-11,5,9,'#7697bf',88],[12,4,7,'#d6b58b',52],[-4,3.55,6.2,'#a7bdd6',17],[4,3.55,6.2,'#b2c7da',18],[0,4,-9,'#7895bc',54]]) {
+  // Color lives at the street edges; the people and the room keep their warm key light.
+  for (const [x, y, z, color, intensity] of [[-11,5,9,'#66a3ac',72],[12,4,7,'#c4a2a1',38],[-4,3.55,6.2,'#9abac4',15],[4,3.55,6.2,'#b7c4cf',16],[0,4,-9,'#717fa8',46]]) {
     const light = new T.PointLight(color, intensity, 18);
     light.position.set(x,y,z);
     scene.add(light);
@@ -52,7 +53,7 @@ export function buildAtmosphere(T, scene) {
           float damp = .61 + .13 * sin(roadUv.x * 63.0 + roadUv.y * 11.0) + .18 * noise;
           damp *= smoothstep(0.,.08,roadUv.x) * smoothstep(0.,.08,1.-roadUv.x);
           damp *= smoothstep(0.,.08,roadUv.y) * smoothstep(0.,.25,1.-roadUv.y);
-          base.rgb = mix(vec3(.018,.026,.038) * (.92+noise*.24), base.rgb * vec3(.61,.65,.70), damp * wetness);
+          base.rgb = mix(vec3(.014,.025,.038) * (.92+noise*.24), base.rgb * vec3(.59,.67,.73), damp * wetness);
         `)
         .replace('blendOverlay( base.rgb, color )','base.rgb')
     }
@@ -109,7 +110,7 @@ export function buildAtmosphere(T, scene) {
         opacity=indoors?0.:mix(.085,.27,1.-min(-view.z/31.,1.))*fall.x*step(dropId,density);
         gl_Position=projectionMatrix*view;
       }`,
-    fragmentShader:'varying float opacity; void main(){ if(opacity<.007) discard; gl_FragColor=vec4(.60,.76,.92,opacity); }',
+    fragmentShader:'varying float opacity; void main(){ if(opacity<.007) discard; gl_FragColor=vec4(.55,.75,.87,opacity); }',
     transparent:true, depthWrite:false
   }));
   rain.frustumCulled = false;

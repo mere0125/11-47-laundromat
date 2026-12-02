@@ -1,0 +1,74 @@
+import * as T from './vendor/three.module.min.js';
+
+export function fitWearable(id,rig,humanoid) {
+  if(!['window','attendant','student','bluecoat','reader'].includes(id))return null;
+  const meshes=[];
+  rig.traverse(object=>{if(object.isSkinnedMesh)meshes.push(object);});
+  const devices=[];
+  let group;
+  const ray=new T.Raycaster();
+  const shell=new T.MeshStandardMaterial({color:'#28343c',metalness:.55,roughness:.46});
+  const inset=new T.MeshStandardMaterial({color:'#61777b',metalness:.38,roughness:.44});
+  const signal=new T.MeshBasicMaterial({color:id==='attendant'?'#d9a564':'#8ecdc5'});
+  const place=(joint,offset,outward)=>{
+    const bone=humanoid.getNormalizedBoneNode(joint);
+    if(!bone)return false;
+    const point=bone.getWorldPosition(new T.Vector3()).add(new T.Vector3(...offset));
+    const normal=new T.Vector3(...outward);
+    ray.set(point.clone().addScaledVector(normal,.36),normal.clone().negate());
+    ray.far=.56;
+    const hit=ray.intersectObjects(meshes,false)[0];
+    if(!hit)return false;
+    group=new T.Group();
+    devices.push(group);
+    group.position.copy(bone.worldToLocal(hit.point.addScaledVector(normal,.001)));
+    group.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal);
+    bone.add(group);
+    return true;
+  };
+  const part=(size,position,material)=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(...size),material);
+    mesh.position.set(...position);
+    group.add(mesh);
+    return mesh;
+  };
+  if(id==='attendant'&&place('upperChest',[-.12,-.02,0],[0,0,1])){
+    part([.062,.095,.016],[0,0,.008],shell);
+    part([.044,.034,.002],[0,.015,.016],inset);
+    part([.030,.005,.002],[0,.013,.018],signal);
+    part([.006,.029,.009],[.019,.052,.004],shell);
+  }
+  if(id==='reader'&&place('upperChest',[.098,-.056,0],[0,0,1])){
+    part([.057,.031,.005],[0,0,.003],shell);
+    part([.032,.016,.002],[-.003,0,.006],inset);
+    part([.008,.003,.002],[.017,0,.006],signal);
+  }
+  if(id==='window'&&place('head',[0,.043,-.016],[1,0,0])){
+    part([.019,.036,.012],[0,0,.006],shell).rotation.z=.20;
+    part([.011,.017,.003],[0,.002,.013],inset);
+    part([.005,.003,.003],[0,-.002,.015],signal);
+  }
+  if(id==='student'&&place('head',[0,.060,-.013],[-1,0,0])){
+    part([.045,.064,.020],[0,0,.010],shell).rotation.z=-.12;
+    part([.034,.050,.004],[0,0,.020],inset).rotation.z=-.12;
+    part([.018,.004,.003],[.001,-.013,.023],signal);
+  }
+  if(id==='bluecoat'&&place('head',[.042,.089,0],[0,0,1])){
+    part([.054,.029,.009],[0,0,.004],shell).rotation.z=-.05;
+    part([.042,.019,.004],[0,0,.010],inset).rotation.z=-.05;
+    part([.010,.003,.002],[.013,.004,.013],signal);
+  }
+  if(id==='bluecoat'&&place('upperChest',[-.146,-.044,0],[0,0,1])){
+    part([.010,.085,.004],[0,0,.002],inset).rotation.z=.29;
+    part([.004,.057,.002],[0,.008,.005],signal).rotation.z=.29;
+  }
+  return {
+    dispose(){
+      for(const device of devices){
+        device.removeFromParent();
+        for(const mesh of device.children)mesh.geometry.dispose();
+      }
+      for(const material of [shell,inset,signal])material.dispose();
+    }
+  };
+}

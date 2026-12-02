@@ -1,12 +1,12 @@
 import * as THREE from './vendor/three.module.min.js';
-import {buildStreet} from './street-model.js?v=20261127-last-load-final';
-import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261201-realmotion';
+import {buildStreet} from './street-model.js?v=20261202-midnight';
+import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261202-midnight';
 import {buildPeople} from './night-people.js?v=20261201-realmotion';
 import {makeNightSound} from './night-sound.js?v=20261127-last-load-final';
 import {makeFirstPerson} from './first-person.js?v=20261201-realmotion';
-import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261201-realmotion';
-import {makeNightTales} from './night-tales.js?v=20261201-realmotion';
-import {makeNightAvatars} from './night-avatars.js?v=20261201-realmotion';
+import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261202-midnight';
+import {makeNightTales} from './night-tales.js?v=20261202-midnight';
+import {makeNightAvatars} from './night-avatars.js?v=20261202-midnight';
 import {makeWeatherShift} from './weather-shift.js?v=20261127-last-load-final';
 
 const stage=document.querySelector('#night-walkthrough');
@@ -429,7 +429,7 @@ function mount(renderer) {
       scene.add(scan);
     }
     if(scan)scan.visible=on;
-    scene.background.set(on?'#060f1b':'#0d1b31');
+    scene.background.set(on?'#060f1b':'#0b1524');
     street.group.visible=room.group.visible=people.group.visible=!on;
     scanButton.setAttribute('aria-pressed',String(on));
     setText(scanButton,on?'Back to the scene':'Point cloud');
@@ -609,6 +609,7 @@ function mount(renderer) {
       look.copy(camera.position).addScaledVector(followAim,5);
       visitor.x=camera.position.x/scale.x+WORLD.w/2;
       visitor.y=(camera.position.z+3.9)/scale.z;
+      visitor.eyeHeight=camera.position.y;
     }
   }
   function draw(now) {

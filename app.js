@@ -39,7 +39,7 @@ const occupants = [
   { id: "student", name: "student", x: 556, y: 224, phase: 3.2, attention: [.16, .12, .05, .60, .07], coat:"#b48773", hair:"#2c2637", task:"checking phone", activity:"checking phone", prop:"phone", backpack:true },
   { id: "reader", name: "reader", x: 380, y: 408, phase: 4.8, attention: [.43, .22, .10, .18, .07], coat:"#889c83", hair:"#c2b5a9", task:"reading", activity:"reading", prop:"book", seated:true },
   { id: "scarf", name: "red scarf", x: 595, y: 402, phase: .8, attention: [.17, .60, .05, .09, .09], coat:"#a1879e", hair:"#4b3747", task:"sorting laundry", activity:"sorting laundry", scarf:true, prop:"bag" },
-  { id: "raincoat", name: "yellow raincoat", x: 530, y: 467, phase: 2.7, attention: [.15, .14, .47, .08, .16], coat:"#c7aa62", hair:"#4b3c42", task:"shaking off rain", activity:"shaking off rain", hood:true, prop:"umbrella" },
+  { id: "raincoat", name: "mustard vest", x: 530, y: 467, phase: 2.7, attention: [.15, .14, .47, .08, .16], coat:"#c7aa62", hair:"#4b3c42", task:"shaking off rain", activity:"shaking off rain", hood:true, prop:"umbrella" },
 ];
 occupants.forEach(person=>{person.baseX=person.x;person.baseY=person.y;person.homeX=person.x;person.homeY=person.y;});
 

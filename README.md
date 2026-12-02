@@ -40,9 +40,11 @@ In **The last load**, find claim ticket 47 beside the night book, match its thre
 
 The journal's **Weather and arrivals** view shows the conditions and admissions for this shift. It can start a new run with an authored rainy night, a dry comparison, or a current [Open-Meteo Tokyo estimate](https://open-meteo.com/en/docs) when available. The dry comparison changes rain alone. The weather is fixed for the run. Rain sets the modeled interval between arrivals (60–90 simulation seconds) and adds time before late guests leave after finishing their laundry. These coefficients are authored assumptions. Weather comes from a Tokyo reference point. The layout comparison has its own historical rain inputs.
 
-Residents use five distinct adult characters built from [MakeHuman CC0 assets](https://github.com/olatunde85/3d-gen/blob/main/scripts/ASSETS_LICENSE.txt) with Ara 3D Gen. The character meshes use photographed skin textures and their own hair and wardrobe. Animation uses the same private agent paths, Quaternius's CC0 movement clips, foot placement, and local gesture and gaze rules. The released GLBs contain no embedded animation clips.
+The opening shift uses nine distinct adult characters from the [Microsoft Rocketbox library](https://github.com/microsoft/Microsoft-Rocketbox), each with its own build, face, hair, and clothing. The characters retain the source proportions and are scaled to standing heights between 1.60 and 1.79 meters. Motion blends Quaternius's CC0 movement clips with planted steps, gaze, and gestures driven by agent state. See the [Rocketbox license](assets/people/residents/ROCKETBOX-LICENSE.txt).
 
-The interior adds warm local lighting, timber wall panels, worn tile, stitched laundry, canvas bags, wire carts, a reading lamp and an animated fan. The scene remains a modeled interpretation rather than a scan of a real Japanese shop. See [asset sources and license details](assets/people/SOURCES.txt).
+The shop uses warm interior light against cool rain reflections. Individual wearable details include an attendant's inspection terminal, the student's earpiece, and the blue-coated customer's optical display. A backlit Japanese status sign follows the shop's open or closed state.
+
+The interior includes timber wall panels, worn tile, stitched laundry, canvas bags, wire carts, a reading lamp and an animated fan. The scene remains a modeled interpretation rather than a scan of a real Japanese shop. See [asset sources and license details](assets/people/SOURCES.txt).
 
 ## The cutaway room
 

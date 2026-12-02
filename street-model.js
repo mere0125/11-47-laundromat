@@ -325,9 +325,9 @@ export function buildStreet(THREE, parent) {
   box(shell, [12.99, .88, .22], [0, 3.99, 5.68], jamb);
   const mainSign = sign(shell, 12.78, .75, [0, 3.99, 5.797], [1536, 96], (ctx, w, h) => {
     const enamel = ctx.createLinearGradient(0, 0, w, h);
-    enamel.addColorStop(0, '#adb8b9');
-    enamel.addColorStop(.43, '#efdfc1');
-    enamel.addColorStop(1, '#b4a2a6');
+    enamel.addColorStop(0, '#99b9b8');
+    enamel.addColorStop(.48, '#e9e2c9');
+    enamel.addColorStop(1, '#b3a0a2');
     ctx.fillStyle = enamel;
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#473847';
@@ -340,7 +340,9 @@ export function buildStreet(THREE, parent) {
     ctx.fillStyle = '#773a57';
     ctx.font = '700 34px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
     ctx.fillText('24時間', w - 177, h / 2 + 2);
-    ctx.fillStyle='#405d62';
+    ctx.fillStyle='#30575c';
+    ctx.fillRect(0,9,284,h-18);
+    ctx.fillStyle='#c7e3d5';
     ctx.font='700 38px "Yu Mincho",serif';
     ctx.fillText('雨宿り',146,h/2+2);
     for (let i = 0; i < 640; i++) {
@@ -380,13 +382,38 @@ export function buildStreet(THREE, parent) {
     new THREE.Vector3(.59,1.401,.047),new THREE.Vector3(.80,1.51,.024),new THREE.Vector3(1.01,1.401,.047)
   ]);
   doorPivot.add(new THREE.Line(hangingWire,new THREE.LineBasicMaterial({color:'#b9a888'})));
+  const admissionDisplay=position=>canvasMap(384,100,(ctx,w,h)=>{
+    const open=position===0;
+    ctx.fillStyle='#13232a';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#33454a';ctx.lineWidth=5;ctx.strokeRect(7,7,w-14,h-14);
+    ctx.fillStyle=open?'#8bccc0':'#dbb17a';
+    ctx.fillRect(29,44,11,11);
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='600 51px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText(open?'営業中':'準備中',w/2+18,h/2+2);
+    ctx.fillStyle='#09202835';
+    for(let y=14;y<h-13;y+=4)ctx.fillRect(13,y,w-26,1);
+  });
+  const displayMaps=[admissionDisplay(0),admissionDisplay(1)];
+  const displayMaterial=new THREE.MeshBasicMaterial({map:displayMaps[0],toneMapped:false});
+  box(shell,[1.55,.43,.09],[-3.24,2.44,5.629],jamb);
+  face(shell,1.49,.39,[-3.24,2.44,5.681],displayMaterial).renderOrder=6;
+  const awningLight=new THREE.MeshBasicMaterial({color:'#83c3bc',toneMapped:false});
+  const lightOn=awningLight.color.clone();
+  box(roof,[3.3,.031,.038],[-4.74,4.153,6.23],awningLight);
+  box(roof,[.89,.031,.038],[6.49,4.153,6.23],awningLight);
   let admissionOpen=true;
   let neonOn=true;
-  function updateSignPower(){mainSign.material.color.setScalar(neonOn?(admissionOpen?1:.48):.12);}
+  function updateSignPower(){
+    mainSign.material.color.setScalar(neonOn?(admissionOpen?1:.48):.12);
+    displayMaterial.color.setScalar(neonOn?.94:.16);
+    awningLight.color.copy(lightOn).multiplyScalar(neonOn?.88:.11);
+  }
   function setAdmission(open){
     admissionOpen=Boolean(open);
     admissionMaterial.map=admissionMaps[admissionOpen?0:1];
     admissionMaterial.needsUpdate=true;
+    displayMaterial.map=displayMaps[admissionOpen?0:1];
     updateSignPower();
   }
   function setNeon(on){neonOn=Boolean(on);updateSignPower();}

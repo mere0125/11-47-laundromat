@@ -2,34 +2,65 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
 import {VRMCore,VRMHumanoid,VRMExpression,VRMExpressionManager,VRMExpressionMorphTargetBind} from './vendor/three-vrm.module.min.js';
-import {makeAvatarMotion} from './night-avatar-motion.js?v=20261201-realmotion';
+import {fitWearable} from './night-wearables.js?v=20261202-midnight';
+import {makeAvatarMotion} from './night-avatar-motion.js?v=20261202-midnight';
 
-const baseNames=['window','mere','attendant','student','regular'];
-const cast={mere:'mere',window:'window',attendant:'attendant',sleeping:'regular',bluecoat:'attendant',student:'student',reader:'regular',scarf:'mere',raincoat:'window'};
 const height={mere:1.64,window:1.60,attendant:1.74,sleeping:1.68,bluecoat:1.79,student:1.73,reader:1.65,scarf:1.71,raincoat:1.67};
-const recolors={bluecoat:'#536984',reader:'#666c58',scarf:'#835545',raincoat:'#8d7a4e'};
-const bones={hips:'Hips',spine:'Spine',chest:'Spine1',upperChest:'Spine2',neck:'Neck',head:'Head',jaw:'Jaw'};
+const cast=Object.keys(height);
+const visitorWardrobe=['bluecoat','reader','student','scarf','sleeping','raincoat'];
+const bones={hips:['Hips','Bip01 Pelvis'],spine:['Spine','Bip01 Spine'],chest:['Spine1','Bip01 Spine1'],
+  upperChest:['Spine2','Bip01 Spine2'],neck:['Neck','Bip01 Neck'],head:['Head','Bip01 Head'],jaw:['Jaw','Bip01 MJaw']};
+const limbs={Eye:['Eye','Eye'],Shoulder:['Shoulder','Clavicle'],UpperArm:['Arm','UpperArm'],LowerArm:['ForeArm','Forearm'],
+  Hand:['Hand','Hand'],UpperLeg:['UpLeg','Thigh'],LowerLeg:['Leg','Calf'],Foot:['Foot','Foot'],Toes:['ToeBase','Toe0']};
 for(const side of ['left','right']){
   const prefix=side==='left'?'Left':'Right';
-  for(const [human,name] of Object.entries({Eye:'Eye',Shoulder:'Shoulder',UpperArm:'Arm',LowerArm:'ForeArm',Hand:'Hand',UpperLeg:'UpLeg',LowerLeg:'Leg',Foot:'Foot',Toes:'ToeBase'}))bones[side+human]=prefix+name;
-  for(const [human,name] of Object.entries({Thumb:'Thumb',Index:'Index',Middle:'Middle',Ring:'Ring',Little:'Pinky'})){
+  const sideLetter=prefix[0];
+  for(const [human,[mixamo,biped]] of Object.entries(limbs))bones[side+human]=[prefix+mixamo,`Bip01 ${sideLetter} ${biped}`];
+  for(const [finger,[human,name]] of Object.entries({0:['Thumb','Thumb'],1:['Index','Index'],2:['Middle','Middle'],3:['Ring','Ring'],4:['Little','Pinky']})){
     const segments=human==='Thumb'?['Metacarpal','Proximal','Distal']:['Proximal','Intermediate','Distal'];
-    segments.forEach((segment,index)=>{bones[side+human+segment]=`${prefix}Hand${name}${index+1}`;});
+    segments.forEach((segment,index)=>{
+      const suffix=index===0?'':String(index);
+      bones[side+human+segment]=[`${prefix}Hand${name}${index+1}`,`Bip01 ${sideLetter} Finger${finger}${suffix}`];
+    });
   }
 }
 const poseEffects={blink:/^(eyeblink(left|right)?|blink(left|right)?)$/i,happy:/^mouthsmile(left|right)?$/i,aa:/^jawopen$/i};
 
-function connectRig(body){
+const boneKey=name=>name.replace(/^mixamorig\d*:?/i,'').replace(/[^a-z\d]/gi,'').toLowerCase();
+
+function findRig(body){
   const jointNames=new Map();
   body.traverse(node=>{
-    if(node.isBone)jointNames.set(node.name.replace(/^mixamorig\d*:?/i,''),node);
+    if(node.isBone)jointNames.set(boneKey(node.name),node);
   });
   const map={};
-  for(const [role,name] of Object.entries(bones)){
-    const node=jointNames.get(name);
+  for(const [role,names] of Object.entries(bones)){
+    const node=names.map(name=>jointNames.get(boneKey(name))).find(Boolean);
     if(node)map[role]={node};
   }
   if(!map.hips||!map.head||!map.leftFoot||!map.rightFoot)throw new Error('A resident is missing its humanoid bones.');
+  return map;
+}
+
+function alignBody(body,map){
+  const left=map.leftUpperArm?.node||map.leftUpperLeg?.node;
+  const right=map.rightUpperArm?.node||map.rightUpperLeg?.node;
+  if(left&&right){
+    const lateral=left.getWorldPosition(new T.Vector3()).sub(right.getWorldPosition(new T.Vector3()));
+    const facing=Math.atan2(-lateral.z,lateral.x);
+    body.rotateY(-facing);
+  }
+  body.updateMatrixWorld(true);
+  const measure=new T.Box3().setFromObject(body,true);
+  const stature=measure.max.y-measure.min.y;
+  if(!Number.isFinite(stature)||stature<=0)throw new Error('A resident model has invalid bounds.');
+  const feet=map.leftFoot.node.getWorldPosition(new T.Vector3()).add(map.rightFoot.node.getWorldPosition(new T.Vector3())).multiplyScalar(.5);
+  body.position.sub(new T.Vector3(feet.x,measure.min.y,feet.z));
+  body.updateMatrixWorld(true);
+  return stature;
+}
+
+function connectRig(body,map){
   const humanoid=new VRMHumanoid(map,{autoUpdateHumanBones:true});
   body.add(humanoid.normalizedHumanBonesRoot);
   const expressions=new VRMExpressionManager();
@@ -52,17 +83,16 @@ export function makeNightAvatars(scene,people,patrons,world) {
   const models=new Map();
   const live=new Map();
   let enabled=false,loading=false,disposed=false;
-  const newTint=new T.Color();
 
   function modelFor(person,index){
-    const preferred=cast[person.id]??baseNames[index%baseNames.length];
-    return models.get(preferred)||models.values().next().value;
+    const slot=(index-cast.length)%visitorWardrobe.length;
+    const preferred=cast.includes(person.id)?person.id:visitorWardrobe[(slot+visitorWardrobe.length)%visitorWardrobe.length];
+    return models.get(preferred);
   }
   function attachCharacter(person,index){
     const source=modelFor(person,index);
     if(!source)return;
     const body=cloneSkeleton(source);
-    const materials=new Map();
     body.traverse(mesh=>{
       if(!mesh.isMesh)return;
       mesh.castShadow=true;
@@ -70,46 +100,39 @@ export function makeNightAvatars(scene,people,patrons,world) {
       if(mesh.isSkinnedMesh){
         if(!mesh.boundingSphere){mesh.computeBoundingSphere();mesh.boundingSphere.radius+=.40;}
       }
-      const tint=recolors[person.id];
-      if(!tint)return;
-      const vary=material=>{
-        if(!/shirt|jacket|coat|knit|jumper|hoodie|blouse|sweater|fleece|cardigan/i.test(material.name))return material;
-        if(materials.has(material))return materials.get(material);
-        const copy=material.clone();
-        copy.color.lerp(newTint.set(tint),.54);
-        materials.set(material,copy);
-        return copy;
-      };
-      mesh.material=Array.isArray(mesh.material)?mesh.material.map(vary):vary(mesh.material);
     });
     body.updateMatrixWorld(true);
-    const measure=new T.Box3().setFromObject(body,true);
-    const stature=measure.max.y-measure.min.y;
-    if(!Number.isFinite(stature)||stature<=0)throw new Error('A resident model has invalid bounds.');
-    body.position.y-=measure.min.y;
-    body.updateMatrixWorld(true);
-    const vrm=connectRig(body);
+    const map=findRig(body);
+    const stature=alignBody(body,map);
+    const rig=new T.Group();
+    rig.add(body);
+    rig.updateMatrixWorld(true);
+    const vrm=connectRig(rig,map);
+    const wearable=fitWearable(person.id,rig,vrm.humanoid);
     const root=new T.Group();
     root.name=person.name;
     root.scale.setScalar((height[person.id]||1.61+(index%5)*.041)/stature);
-    root.add(body);
+    root.add(rig);
     scene.add(root);
-    try{motion.attach(person.id,vrm,root);}catch(error){root.removeFromParent();throw error;}
-    live.set(person.id,{vrm,root,person,materials});
+    try{motion.attach(person.id,vrm,root);}catch(error){wearable?.dispose();root.removeFromParent();throw error;}
+    live.set(person.id,{vrm,root,person,wearable});
   }
   async function load(){
     if(loading||enabled||disposed)return;
     loading=true;
     try{
       const gaitRequest=loader.loadAsync(new URL('./assets/people/movements.glb',import.meta.url).href).catch(()=>null);
-      const modelRequests=baseNames.map(async name=>{
-        const gltf=await loader.loadAsync(new URL(`./assets/people/real-${name}.glb`,import.meta.url).href);
+      const modelRequests=cast.map(async name=>{
+        const gltf=await loader.loadAsync(new URL(`./assets/people/residents/${name}.glb`,import.meta.url).href);
+        findRig(gltf.scene);
         if(!disposed)models.set(name,gltf.scene);
       });
       const [records,gait]=await Promise.all([Promise.allSettled(modelRequests),gaitRequest]);
       if(disposed)return;
       if(!models.size)throw new Error('No resident models could be loaded.');
-      if(records.some(record=>record.status==='rejected'))console.warn('Some resident models could not be loaded.');
+      records.forEach((record,index)=>{
+        if(record.status==='rejected')console.warn(`Could not load the ${cast[index]} model.`,record.reason);
+      });
       if(gait)motion.setAnimationSource(gait);
       for(const [index,person] of patrons.entries()){
         if(disposed)return;
@@ -121,8 +144,8 @@ export function makeNightAvatars(scene,people,patrons,world) {
   }
   function free(id,character){
     motion.detach(id);
+    character.wearable?.dispose();
     character.root.removeFromParent();
-    for(const material of character.materials.values())material.dispose();
     live.delete(id);
   }
   function update(minds,time,dt){
@@ -131,7 +154,7 @@ export function makeNightAvatars(scene,people,patrons,world) {
       if(minds.get(id)?.person!==character.person)free(id,character);
     }
     if(enabled){
-      const late=patrons.find(person=>!live.has(person.id));
+      const late=patrons.find((person,index)=>!live.has(person.id)&&modelFor(person,index));
       if(late)attachCharacter(late,patrons.indexOf(late));
     }
     for(const character of live.values())character.root.visible=people.group.visible;

@@ -25,6 +25,9 @@ export function makeAvatarMotion(T, {world, patrons}) {
   const clipIdle = new T.Quaternion();
   const clipWalk = new T.Quaternion();
   const clipValue = new T.Quaternion();
+  const neutralRotation = new T.Quaternion();
+  const fingerAxis = new T.Vector3();
+  const handBonePattern = /Hand|Thumb|Index|Middle|Ring|Little/;
   const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
   const mix = (a, b, dt, speed = 8) => a + (b - a) * (1 - Math.exp(-dt * speed));
   const smooth = n => n * n * (3 - 2 * n);
@@ -73,17 +76,21 @@ export function makeAvatarMotion(T, {world, patrons}) {
     return true;
   }
   function authoredPose(figure,pose,walk){
-    const idle=animationClips.get(pose==='talk'?'Idle_Talking_Loop':'Idle_Loop')||animationClips.get('Idle_Loop');
+    const idle=animationClips.get('Idle_Loop');
     const walking=animationClips.get('Walk_Loop');
     if(!idle||!walking)return false;
     const free=['walk','idle','wait','look','talk','yield','doze'].includes(pose);
     for(const [name,rest]of figure.rest){
       if(name==='head'||name==='neck'||name.endsWith('Eye'))continue;
+      // Finger rest frames differ substantially between the supplied character rigs.
+      if(handBonePattern.test(name))continue;
+      if(pose!=='walk'&&(name.endsWith('UpperArm')||name.endsWith('LowerArm')))continue;
       const limb=name.includes('Leg')||name.includes('Foot')||name.includes('Toes');
       if(limb)continue;
       const lower=name==='hips';
       if(!free&&!lower)continue;
       if(!sampleClip(idle,name,figure.clock+figure.seed,clipIdle))continue;
+      clipIdle.slerp(neutralRotation,name==='hips'?.45:.25);
       if(sampleClip(walking,name,figure.gaitPhase*walking.duration,clipWalk))clipIdle.slerp(clipWalk,walk);
       const correction=figure.frames.get(name);
       clipValue.copy(correction).invert().multiply(clipIdle).multiply(correction).multiply(rest.quaternion);
@@ -166,9 +173,22 @@ export function makeAvatarMotion(T, {world, patrons}) {
       const arm=bones[`${side}UpperArm`],elbow=bones[`${side}LowerArm`],hand=bones[`${side}Hand`];
       if(arm&&elbow&&hand){
         const a=arm.getWorldPosition(new T.Vector3()),b=elbow.getWorldPosition(new T.Vector3()),c=hand.getWorldPosition(new T.Vector3());
+        const fingers=[];
+        for(const finger of fingerNames){
+          const chain=['Proximal','Intermediate','Distal'].map(section=>bones[`${side}${finger}${section}`]);
+          if(chain.some(node=>!node))continue;
+          const p=chain[0].getWorldPosition(new T.Vector3()),q=chain[1].getWorldPosition(new T.Vector3()),r=chain[2].getWorldPosition(new T.Vector3());
+          const u=q.clone().sub(p),v=r.clone().sub(q);
+          const axis=u.cross(v);
+          if(axis.lengthSq()<1e-10)axis.set(0,0,side==='left'?-1:1).applyQuaternion(rootRotation);
+          axis.normalize().applyQuaternion(invRoot);
+          for(const [i,section]of ['Proximal','Intermediate','Distal'].entries()){
+            fingers.push({name:`${side}${finger}${section}`,axis:axis.clone(),amount:[1,.8,.6][i]});
+          }
+        }
         armRigs.push({side,upper:arm,lower:elbow,hand,a:a.distanceTo(b),b:b.distanceTo(c),upperAxis:elbow.position.clone().normalize(),
           lowerAxis:hand.position.clone().normalize(),restDirection:c.clone().sub(b).normalize().applyQuaternion(invRoot),
-          handRest:invRoot.clone().multiply(hand.getWorldQuaternion(new T.Quaternion())),fingerSign:Math.sign(hand.position.x)||1});
+          handRest:invRoot.clone().multiply(hand.getWorldQuaternion(new T.Quaternion())),fingers,wristPose:null});
       }
       const upper = bones[`${side}UpperLeg`], lower = bones[`${side}LowerLeg`], foot = bones[`${side}Foot`];
       if (!upper || !lower || !foot) continue;
@@ -241,12 +261,42 @@ export function makeAvatarMotion(T, {world, patrons}) {
     for (const [name] of figure.rest) {
       if (name.includes('Leg') || name.includes('Foot') || name.includes('Toes')) continue;
       if (name === 'head' || name === 'neck' || name.endsWith('Eye')) continue;
+      if (handBonePattern.test(name)) continue;
       const node = figure.bones[name];
       const previous = figure.previousPose.get(name);
       if (previous) node.quaternion.copy(previous.slerp(node.quaternion, alpha));
       else figure.previousPose.set(name, node.quaternion.clone());
     }
     figure.poseInitialized = true;
+  }
+  function relaxHands(figure,pose,handTurn,dt){
+    figure.root.updateWorldMatrix(true,true);
+    figure.root.getWorldQuaternion(rootRotation);
+    const grip=pose==='phone'?.20:pose==='repair'?.15:pose==='fold'||pose==='read'?.10:0;
+    for(const rig of figure.arms){
+      rig.lower.getWorldPosition(point);
+      rig.hand.getWorldPosition(direction);
+      direction.sub(point).normalize();
+      forearmDirection.copy(direction).applyQuaternion(inverseRotation.copy(rootRotation).invert());
+      targetRotation.setFromUnitVectors(rig.restDirection,forearmDirection).multiply(rig.handRest).premultiply(rootRotation);
+      // A neutral hand follows the forearm with its palm resting toward the thigh.
+      const twist=grip?clamp(handTurn,-.10,.10):0;
+      if(twist){
+        rollRotation.setFromAxisAngle(direction,(rig.side==='left'?1:-1)*twist);
+        targetRotation.premultiply(rollRotation);
+      }
+      rig.hand.parent.getWorldQuaternion(parentRotation);
+      targetRotation.premultiply(parentRotation.invert());
+      if(rig.wristPose)rig.wristPose.slerp(targetRotation,1-Math.exp(-dt*16));
+      else rig.wristPose=targetRotation.clone();
+      rig.hand.quaternion.copy(rig.wristPose);
+      for(const finger of rig.fingers){
+        const frame=figure.frames.get(finger.name),rest=figure.rest.get(finger.name);
+        fingerAxis.copy(finger.axis).applyQuaternion(inverseRotation.copy(frame).invert());
+        rollRotation.setFromAxisAngle(fingerAxis,grip*finger.amount);
+        figure.bones[finger.name].quaternion.copy(rest.quaternion).multiply(rollRotation);
+      }
+    }
   }
   function solveNaturalFeet(figure, dt) {
     const {root, bones, legs} = figure;
@@ -428,7 +478,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
     root.rotation.y+=Math.abs(yawStep)>Math.abs(turn)?turn:yawStep;
     root.position.set(coordinate.x,.085,coordinate.z);
     resetBones(figure);
-    let armL=.035,armR=.015,elbowL=-.13,elbowR=-.16,outL=.035,outR=-.035;
+    let armL=.025,armR=.015,elbowL=-.12,elbowR=-.14,outL=.065,outR=-.065;
     let lean=0,headPitch=.015,headYaw=clamp(angle(wanted-root.rotation.y)*.75,-.55,.55),handTurn=0;
     const phase=figure.gaitPhase;
     const strideWave=Math.sin(phase*Math.PI*2);
@@ -506,7 +556,6 @@ export function makeAvatarMotion(T, {world, patrons}) {
     root.getWorldQuaternion(rootRotation);
     for(const rig of figure.arms) {
       const side=rig.side;
-      const sign=side==='left'?1:-1;
       const arm=side==='left'?armL:armR,elbow=side==='left'?elbowL:elbowR,out=side==='left'?outL:outR;
       rig.upper.getWorldPosition(hipPosition);
       direction.set(Math.sin(out),-Math.cos(arm)*Math.cos(out),-Math.sin(arm)*Math.cos(out)).normalize().applyQuaternion(rootRotation);
@@ -515,20 +564,11 @@ export function makeAvatarMotion(T, {world, patrons}) {
       wristTarget.copy(elbowTarget).addScaledVector(direction.copy(forearmDirection).applyQuaternion(rootRotation),rig.b);
       aimBone(rig.upper,rig.upperAxis,elbowTarget);
       aimBone(rig.lower,rig.lowerAxis,wristTarget);
-      targetRotation.setFromUnitVectors(rig.restDirection,forearmDirection).multiply(rig.handRest).premultiply(rootRotation);
-      rollRotation.setFromAxisAngle(direction,sign*(.44+handTurn));
-      targetRotation.premultiply(rollRotation);
-      rig.hand.parent.getWorldQuaternion(parentRotation);
-      rig.hand.quaternion.copy(parentRotation).invert().multiply(targetRotation);
-      const hold=['phone','read','repair','fold'].includes(pose)?.30:.13;
-      for(const [fingerIndex,finger]of fingerNames.entries())for(const [sectionIndex,section]of ['Proximal','Intermediate','Distal'].entries()) {
-        rotate(figure,`${side}${finger}${section}`,0,rig.fingerSign*(hold+fingerIndex*.022)*(sectionIndex===0?1:.65),0);
-      }
-      rotate(figure,`${side}ThumbProximal`,0,rig.fingerSign*.12,rig.fingerSign*-.11);
     }
     authoredPose(figure,pose,walk);
     smoothBodyPose(figure,dt);
     solveNaturalFeet(figure,dt);
+    relaxHands(figure,pose,handTurn,dt);
     root.updateWorldMatrix(true,true);
     const phone=figure.phone.group;
     phone.visible=pose==='phone';

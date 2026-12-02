@@ -21,7 +21,7 @@ export function makeNightFilm(T, renderer) {
       vec3 bright(vec2 p){
         vec3 color=texture2D(image,p).rgb;
         float peak=max(color.r,max(color.g,color.b));
-        return mix(color,color*smoothstep(1.25,3.1,peak),extract);
+        return mix(color,color*smoothstep(1.55,3.6,peak),extract);
       }
       void main(){
         vec3 sum=bright(vUv)*.227027;
@@ -33,7 +33,7 @@ export function makeNightFilm(T, renderer) {
       }`
   });
   const finish = new T.ShaderMaterial({
-    uniforms:{image:{value:frame.texture},glow:{value:glowB.texture},grain:{value:0},strength:{value:.14},scan:{value:0},pixel:{value:new T.Vector2(1,1)}},
+    uniforms:{image:{value:frame.texture},glow:{value:glowB.texture},grain:{value:0},strength:{value:.105},scan:{value:0},pixel:{value:new T.Vector2(1,1)}},
     vertexShader,
     fragmentShader:`
       uniform sampler2D image;
@@ -66,7 +66,7 @@ export function makeNightFilm(T, renderer) {
         if(scan<.5&&strength>0.)color+=texture2D(glow,vUv).rgb*strength;
         float luma=dot(color,vec3(.2126,.7152,.0722));
         color=mix(vec3(luma),color,.985);
-        color=mix(color,color*vec3(.97,1.,1.025),.10*(1.-smoothstep(.1,.8,luma))*(1.-scan));
+        color=mix(color,color*vec3(.91,1.035,1.07),.18*(1.-smoothstep(.08,.55,luma))*(1.-scan));
         float noise=fract(sin(dot(gl_FragCoord.xy+grain,vec2(12.9898,78.233)))*43758.5453)-.5;
         color+=noise*.0012;
         color*=1.-.075*smoothstep(.27,.8,length((vUv-.5)*vec2(1.,.82)));
@@ -134,7 +134,7 @@ export function makeNightFilm(T, renderer) {
     }
     quad.material=finish;
     finish.uniforms.scan.value=Number(scan);
-    finish.uniforms.strength.value=tier.bloomHz>0?.14:0;
+    finish.uniforms.strength.value=tier.bloomHz>0?.105:0;
     finish.uniforms.grain.value=Math.floor(time*24);
     renderer.setRenderTarget(null);
     renderer.render(scene,camera);
@@ -174,7 +174,7 @@ export function makeLaundryEnvironment(T,renderer) {
   }
   card(7,.55,'#e8c998',[0,3.2,.9],[-Math.PI/2,0,0]);
   card(5,.4,'#d9bd91',[-1,3.2,-2],[-Math.PI/2,0,0]);
-  card(9,2.3,'#6484a3',[0,.6,4.4],[0,0,0]);
+  card(9,2.3,'#5c8195',[0,.6,4.4],[0,0,0]);
   const pmrem=new T.PMREMGenerator(renderer);
   const environment=pmrem.fromScene(room,.035);
   pmrem.dispose();

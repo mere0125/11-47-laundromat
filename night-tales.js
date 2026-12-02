@@ -1,4 +1,4 @@
-import {makeLastLoad} from './last-load.js?v=20261201-realmotion';
+import {makeLastLoad} from './last-load.js?v=20261202-midnight';
 
 export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMind, getMachine, onLayouts, onFollow, getWeather, onRestart, onDecision, onQuest}) {
   const storageKey='11-47-night-notes-v1';
@@ -143,7 +143,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
       ],[{label:'Watch the rest of the round',action:()=>{close();onFollow?.('attendant');}}]);
       return;
     }
-    const names={mere:'Mere',window:'Woman by the window',sleeping:'Man by the bench',bluecoat:'Blue coat',student:'Student',reader:'Reader',scarf:'Red scarf',raincoat:'Yellow raincoat'};
+    const names={mere:'Mere',window:'Woman by the window',sleeping:'Man by the bench',bluecoat:'Blue coat',student:'Student',reader:'Reader',scarf:'Red scarf',raincoat:'Mustard vest'};
     const busy=phase==='folding'||phase==='loading'||phase==='unloading';
     const quote={
       mere:busy?'“I always lose track of which edge I’ve already folded.”':'“I came in for one load. The rain seems to have settled in.”',

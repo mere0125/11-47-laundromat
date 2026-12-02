@@ -9,7 +9,7 @@ const stampOrder = ['dry','line','fold','wash'];
 const stageCopy = {
   find:'Look for the amber claim ticket beside the night book.',
   match:'Bring the claim ticket to Dryer 03 or show it to the attendant.',
-  return:'Find the woman in the pink shirt and give her the claim ticket.',
+  return:'Find the woman in pink and give her the claim ticket.',
   decide:'Decide whether to leave the light on for the next customer.',
   open:'The uniform is packed. The light stays on.',
   closed:'The uniform is packed. The shop is closed for tonight.'
