@@ -1,3 +1,15 @@
+Current residents: real-window.glb, real-mere.glb, real-attendant.glb,
+real-student.glb and real-regular.glb.
+Created for the laundromat from MakeHuman body, skin, hair and garment data
+using Ara 3D Gen 0.22.0. The export is a clothed T-pose with a humanoid rig
+and facial morph targets. No embedded animation or generated imagery.
+Character data license: CC0 1.0.
+Source tool and export rights: https://github.com/olatunde85/3d-gen#licensing
+Asset license: https://github.com/olatunde85/3d-gen/blob/main/scripts/ASSETS_LICENSE.txt
+Local processing repacks textures for browser delivery; geometry, joint weights
+and facial morphs are retained.
+
+Earlier VRoid character assets (kept in the repository for previous versions)
 Original character models by VRoid Project / pixiv Inc. Licensed CC0.
 These are beta-era models, not the current VRoidPreset_A–Z collection.
 

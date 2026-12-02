@@ -9,7 +9,7 @@ const stampOrder = ['dry','line','fold','wash'];
 const stageCopy = {
   find:'Look for the amber claim ticket beside the night book.',
   match:'Bring the claim ticket to Dryer 03 or show it to the attendant.',
-  return:'Find the woman in the pink coat and give her the claim ticket.',
+  return:'Find the woman in the pink shirt and give her the claim ticket.',
   decide:'Decide whether to leave the light on for the next customer.',
   open:'The uniform is packed. The light stays on.',
   closed:'The uniform is packed. The shop is closed for tonight.'
@@ -171,13 +171,13 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
     }
     if(target.personId !== 'window') return false;
     if(step === 'find') {
-      open('Woman in the pink coat','The school uniform',[
+      open('Woman in pink','The school uniform',[
         '“My daughter needs it in the morning. I clipped the claim ticket by the night book. Would you check which load it is?”'
       ],[{label:'Open the night book',action:journal}]);
       return true;
     }
     if(step === 'match') {
-      open('Woman in the pink coat','The amber ticket',[
+      open('Woman in pink','The amber ticket',[
         '“That’s it. The three care marks on the ticket should match the strip on Dryer 03.”'
       ],[{label:'Read the claim ticket',action:ticket}]);
       return true;
@@ -185,12 +185,12 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
     if(step === 'return') {
       const waiting = getMachine(10)?.fault;
       if(waiting){
-        open('Woman in the pink coat','Waiting for Number Three',[
+        open('Woman in pink','Waiting for Number Three',[
           '“That’s the right ticket. Number Three is still down. I’ll be here when the attendant finishes.”'
         ]);
         return true;
       }
-      open('Woman in the pink coat','A name inside the collar',[
+      open('Woman in pink','A name inside the collar',[
         '“There it is. I put a white stitch inside the collar so she could tell it from the others.”',
         '“Would you leave a light for the next person? The rain makes it hard to see which shops are still open.”'
       ],[{label:'Hand over the ticket',action:()=>{next('decide');choose();}}]);

@@ -5,7 +5,8 @@ export function makeNightFilm(T, renderer) {
   quad.frustumCulled=false;
   scene.add(quad);
   const frame = new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true});
-  frame.samples=Math.min(4,renderer.capabilities.maxSamples||0);
+  // The final pass handles edge AA; a multisampled HDR scene duplicates the largest buffers.
+  frame.samples=0;
   const glowA = new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   const glowB = new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   const vertexShader = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
@@ -32,7 +33,7 @@ export function makeNightFilm(T, renderer) {
       }`
   });
   const finish = new T.ShaderMaterial({
-    uniforms:{image:{value:frame.texture},glow:{value:glowB.texture},grain:{value:0},strength:{value:.14},scan:{value:0}},
+    uniforms:{image:{value:frame.texture},glow:{value:glowB.texture},grain:{value:0},strength:{value:.14},scan:{value:0},pixel:{value:new T.Vector2(1,1)}},
     vertexShader,
     fragmentShader:`
       uniform sampler2D image;
@@ -40,9 +41,29 @@ export function makeNightFilm(T, renderer) {
       uniform float grain;
       uniform float strength;
       uniform float scan;
+      uniform vec2 pixel;
       varying vec2 vUv;
+      vec3 edgeAA(vec2 uv){
+        vec3 nw=texture2D(image,uv+vec2(-1.,-1.)*pixel).rgb;
+        vec3 ne=texture2D(image,uv+vec2(1.,-1.)*pixel).rgb;
+        vec3 sw=texture2D(image,uv+vec2(-1.,1.)*pixel).rgb;
+        vec3 se=texture2D(image,uv+vec2(1.,1.)*pixel).rgb;
+        vec3 center=texture2D(image,uv).rgb;
+        vec3 weights=vec3(.299,.587,.114);
+        float a=dot(nw,weights),b=dot(ne,weights),c=dot(sw,weights),d=dot(se,weights),m=dot(center,weights);
+        float lo=min(m,min(min(a,b),min(c,d))),hi=max(m,max(max(a,b),max(c,d)));
+        if(hi-lo<max(.025,hi*.09))return center;
+        vec2 direction=vec2(-((a+b)-(c+d)),(a+c)-(b+d));
+        float reduce=max((a+b+c+d)*.03125,.0078125);
+        direction=clamp(direction/(min(abs(direction.x),abs(direction.y))+reduce),vec2(-6.),vec2(6.))*pixel;
+        vec3 first=.5*(texture2D(image,uv+direction*(-1./6.)).rgb+texture2D(image,uv+direction*(1./6.)).rgb);
+        vec3 second=first*.5+.25*(texture2D(image,uv+direction*-.5).rgb+texture2D(image,uv+direction*.5).rgb);
+        float luma=dot(second,weights);
+        return luma<lo||luma>hi?first:second;
+      }
       void main(){
-        vec3 color=texture2D(image,vUv).rgb+texture2D(glow,vUv).rgb*strength*(1.-scan);
+        vec3 color=scan>.5?texture2D(image,vUv).rgb:edgeAA(vUv);
+        if(scan<.5&&strength>0.)color+=texture2D(glow,vUv).rgb*strength;
         float luma=dot(color,vec3(.2126,.7152,.0722));
         color=mix(vec3(luma),color,.985);
         color=mix(color,color*vec3(.97,1.,1.025),.10*(1.-smoothstep(.1,.8,luma))*(1.-scan));
@@ -54,19 +75,50 @@ export function makeNightFilm(T, renderer) {
         #include <colorspace_fragment>
       }`
   });
-  let width=0,height=0;
+  const levels={high:{scale:1,bloomScale:.28,bloomHz:24},balanced:{scale:.9,bloomScale:.25,bloomHz:18},low:{scale:.76,bloomScale:.22,bloomHz:0}};
+  const size=new T.Vector2();
+  let quality='high',automatic=true;
+  let width=0,height=0,outputWidth=0,outputHeight=0;
+  let lastTime,firstTime,lastTierChange=0,lastBloom=-Infinity;
+  let smoothedFrameMs=16.7,samples=0,renderCount=0,bloomCount=0;
+  function setQuality(level='auto') {
+    if(level==='auto'){automatic=true;return;}
+    if(!levels[level])return;
+    automatic=false;
+    if(quality!==level){quality=level;lastBloom=-Infinity;}
+  }
+  function observeFrame(time,scan) {
+    if(firstTime===undefined)firstTime=time;
+    const dt=lastTime===undefined?0:(time-lastTime)*1000;lastTime=time;
+    if(scan||dt<3||dt>100)return;
+    smoothedFrameMs+=(dt-smoothedFrameMs)*.055;samples++;
+    if(!automatic||samples<45||time-firstTime<1.5||time-lastTierChange<3)return;
+    let next=quality;
+    if(smoothedFrameMs>29&&quality!=='low')next='low';
+    else if(smoothedFrameMs>23.5&&quality==='high')next='balanced';
+    else if(smoothedFrameMs<18.2&&time-lastTierChange>7){
+      if(quality==='low')next='balanced';else if(quality==='balanced')next='high';
+    }
+    if(next!==quality){quality=next;lastTierChange=time;lastBloom=-Infinity;}
+  }
   function render(mainScene, mainCamera, time, scan=false) {
-    const size=renderer.getDrawingBufferSize(new T.Vector2());
-    if(size.x!==width || size.y!==height) {
-      width=size.x;
-      height=size.y;
+    observeFrame(time,scan);
+    renderer.getDrawingBufferSize(size);
+    const tier=levels[quality];
+    const nextWidth=Math.max(1,Math.round(size.x*tier.scale)),nextHeight=Math.max(1,Math.round(size.y*tier.scale));
+    if(nextWidth!==width || nextHeight!==height || size.x!==outputWidth || size.y!==outputHeight) {
+      width=nextWidth;height=nextHeight;outputWidth=size.x;outputHeight=size.y;
       frame.setSize(width,height);
-      glowA.setSize(Math.max(1,Math.floor(width*.36)),Math.max(1,Math.floor(height*.36)));
-      glowB.setSize(glowA.width,glowA.height);
+      finish.uniforms.pixel.value.set(1/width,1/height);
+      lastBloom=-Infinity;
+    }
+    const glowWidth=Math.max(1,Math.floor(outputWidth*tier.bloomScale)),glowHeight=Math.max(1,Math.floor(outputHeight*tier.bloomScale));
+    if(tier.bloomHz>0&&(glowA.width!==glowWidth||glowA.height!==glowHeight)){
+      glowA.setSize(glowWidth,glowHeight);glowB.setSize(glowWidth,glowHeight);lastBloom=-Infinity;
     }
     renderer.setRenderTarget(frame);
     renderer.render(mainScene,mainCamera);
-    if (!scan) {
+    if (!scan && tier.bloomHz>0 && time-lastBloom>=1/tier.bloomHz) {
       quad.material=filter;
       filter.uniforms.image.value=frame.texture;
       filter.uniforms.extract.value=1;
@@ -78,14 +130,21 @@ export function makeNightFilm(T, renderer) {
       filter.uniforms.direction.value.set(0,1.7/glowA.height);
       renderer.setRenderTarget(glowB);
       renderer.render(scene,camera);
+      lastBloom=time;bloomCount++;
     }
     quad.material=finish;
     finish.uniforms.scan.value=Number(scan);
+    finish.uniforms.strength.value=tier.bloomHz>0?.14:0;
     finish.uniforms.grain.value=Math.floor(time*24);
     renderer.setRenderTarget(null);
     renderer.render(scene,camera);
+    renderCount++;
   }
-  return {render,dispose(){
+  return {render,setQuality,getQuality(){return quality;},getStats(){return {
+    quality,automatic,renderScale:levels[quality].scale,offscreenSamples:frame.samples,
+    estimatedFrameMs:smoothedFrameMs,frames:renderCount,bloomUpdates:bloomCount,
+    scenePixels:width*height,bloomHz:levels[quality].bloomHz
+  };},dispose(){
     frame.dispose();
     glowA.dispose();
     glowB.dispose();

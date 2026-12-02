@@ -1,12 +1,12 @@
 import * as THREE from './vendor/three.module.min.js';
 import {buildStreet} from './street-model.js?v=20261127-last-load-final';
-import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261127-last-load-final';
-import {buildPeople} from './night-people.js?v=20261127-last-load-final';
+import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261201-realmotion';
+import {buildPeople} from './night-people.js?v=20261201-realmotion';
 import {makeNightSound} from './night-sound.js?v=20261127-last-load-final';
-import {makeFirstPerson} from './first-person.js?v=20261127-last-load-final';
-import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261127-last-load-final';
-import {makeNightTales} from './night-tales.js?v=20261127-last-load-final';
-import {makeNightAvatars} from './night-avatars.js?v=20261127-last-load-final';
+import {makeFirstPerson} from './first-person.js?v=20261201-realmotion';
+import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261201-realmotion';
+import {makeNightTales} from './night-tales.js?v=20261201-realmotion';
+import {makeNightAvatars} from './night-avatars.js?v=20261201-realmotion';
 import {makeWeatherShift} from './weather-shift.js?v=20261127-last-load-final';
 
 const stage=document.querySelector('#night-walkthrough');
@@ -14,7 +14,7 @@ const surface=document.querySelector('#night-lens');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 
 try {
-  const renderer=new THREE.WebGLRenderer({canvas:surface,antialias:true,powerPreference:'high-performance'});
+  const renderer=new THREE.WebGLRenderer({canvas:surface,antialias:false,powerPreference:'high-performance'});
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.03;
   renderer.shadowMap.enabled=true;
@@ -70,7 +70,7 @@ function mount(renderer) {
     onMove:({distance})=>{
       walked+=distance;
       if(walked>1.6)find('night-walk-hint').classList.add('quiet');
-      picked=null;
+      releaseFollow();
     }
   });
   const visitor={id:'visitor',name:'visitor',active:false,x:510,y:450,talkingTo:null};
@@ -91,6 +91,9 @@ function mount(renderer) {
   const ray=new THREE.Raycaster();
   const vector=new THREE.Vector3();
   const aim=new THREE.Vector3();
+  const hitPoint=new THREE.Vector3();
+  const followAim=new THREE.Vector3();
+  const pointerNdc=new THREE.Vector2();
   let mode='street',visible=true,audioOn=false,scanning=false,scan=null;
   let studioReturn=false,picked=null,dragging=null,joystick=null;
   let turn=-.32,orbit=turn,raised=2.05,range=1,manual=false;
@@ -118,6 +121,10 @@ function mount(renderer) {
       find('night-interact').hidden=true;
     },
     onClose:()=>{
+      if(visitor.talkingTo){
+        camera.getWorldDirection(vector);
+        controller.setLook(Math.atan2(-vector.x,-vector.z),Math.asin(vector.y));
+      }
       visitor.talkingTo=null;
       updateControl();
       surface.focus({preventScroll:true});
@@ -167,6 +174,25 @@ function mount(renderer) {
     id:'front-door',label:'Step into the rain',kind:'door',radius:1.8,
     position:new THREE.Vector3(doorway.x,1.45,5.25)
   });
+  // Picking uses the same fixture footprints as navigation. Render meshes can
+  // have thousands of triangles, and skinned vertices change on every frame.
+  const fixtureHeight={washer:1.64,dryer:2.36,table:.99,cart:1.02,bench:.76,room:3.15,vending:2.15};
+  const interactionBlockers=obstacles.map((fixture,index)=>{
+    const a=world(fixture.x,fixture.y),b=world(fixture.x+fixture.w,fixture.y+fixture.h);
+    return {index,box:new THREE.Box3(new THREE.Vector3(a.x,0,a.z),new THREE.Vector3(b.x,fixtureHeight[fixture.kind]??1.15,b.z))};
+  });
+  const personTargets=new Map();
+  function getPersonTarget(person){
+    let item=personTargets.get(person.id);
+    if(!item){
+      item={id:`person-${person.id}`,label:`Talk to ${person.id==='attendant'?'the attendant':person.name.replace(' folding','')}`,
+        kind:'person',personId:person.id,position:new THREE.Vector3(),radius:1.96};
+      personTargets.set(person.id,item);
+    }
+    const point=world(person.x,person.y);
+    item.position.set(point.x,1.43,point.z);
+    return item;
+  }
 
   function setText(node,value) {
     if(node.textContent!==value)node.textContent=value;
@@ -332,7 +358,7 @@ function mount(renderer) {
     turnFrom=orbit;
     transitionFrom.copy(camera.position);
     motionStart=performance.now();
-    motionDuration=reduced.matches?0:inside?(Math.abs(angleGap(orbit,0))>.35?4300:3200):2100;
+    motionDuration=reduced.matches?0:inside?(Math.abs(angleGap(orbit,0))>.35?2420:1990):1520;
     if(inside)picked=null;
     else {
       audio.door();
@@ -444,6 +470,12 @@ function mount(renderer) {
   }
   function updateLabels() {
     surface.dataset.peopleReady=avatars.ready?String(avatars.count):surface.dataset.peopleReady||'loading';
+    for(const id of personTargets.keys())if(!minds.has(id))personTargets.delete(id);
+    const rendering=film.getStats?.();
+    if(rendering){
+      surface.dataset.quality=film.getQuality();
+      if(Number.isFinite(rendering.estimatedFrameMs))surface.dataset.frameMs=rendering.estimatedFrameMs.toFixed(1);
+    }
     const attendant=minds.get('attendant'),dryer=laundryMachines.get(10);
     const found=attendant?.landmarks.get('machine-10')?.status==='needs repair';
     const text=!dryer?.fault?'Dryer 03 is turning again.'
@@ -460,65 +492,65 @@ function mount(renderer) {
     surface.dataset.playerYaw=controller.yaw.toFixed(3);
   }
 
-  function ownsHit(object,item) {
-    for(let node=object;node;node=node.parent) {
-      if(node===item.mesh || node===item.group)return true;
-      if(item.obstacleIndex!=null && node.userData.obstacleIndex===item.obstacleIndex)return true;
-      if(item.kind==='person' && node===people.actors.get(item.personId)?.actor)return true;
-      if(item.kind==='person' && node===avatars.actors.get(item.personId)?.root)return true;
-    }
-    return false;
-  }
-  function currentTarget() {
-    camera.getWorldDirection(aim);
-    const candidates=roomTargets.filter(item=>item.id!=='blue-sock'||!tales.state.sockFound);
-    for(const [id,figure] of people.actors) {
-      if(!occupants.includes(figure.person))continue;
-      const point=world(figure.person.x,figure.person.y);
-      candidates.push({
-        id:`person-${id}`,label:`Talk to ${id==='attendant'?'the attendant':figure.person.name.replace(' folding','')}`,
-        kind:'person',personId:id,position:new THREE.Vector3(point.x,1.49,point.z),radius:1.88,group:figure.actor
-      });
-    }
+  function currentTarget(pointer=null,stable=false,preferred=null) {
+    if(pointer){
+      const rect=surface.getBoundingClientRect();
+      pointerNdc.set((pointer.clientX-rect.left)/rect.width*2-1,1-(pointer.clientY-rect.top)/rect.height*2);
+      ray.setFromCamera(pointerNdc,camera);
+      aim.copy(ray.ray.direction);
+    }else camera.getWorldDirection(aim);
+    const storyState=tales.state;
     let nearest=null,bestScore=Infinity;
-    for(const item of candidates) {
+    function consider(item) {
       vector.subVectors(item.position,camera.position);
       const distance=vector.length();
-      if(distance>(item.radius||2.05) || distance<.08)continue;
+      const held=stable&&target?.id===item.id;
+      if(distance>item.radius+(held ? .10 : 0)||distance<.08)return;
       const alignment=aim.dot(vector.normalize());
-      if(alignment<.80)continue;
+      if(alignment<(pointer ? .91 : held ? .78 : .82))return;
       const questTarget=(questStep==='find'&&item.id==='order-peg')||
         (questStep==='match'&&item.machineIndex===10)||(questStep==='return'&&item.personId==='window');
-      const score=distance+(1-alignment)*8+(item.kind==='machine'?.3:0)-(questTarget&&alignment>.92?.64:0);
-      if(score>=bestScore)continue;
+      const score=distance+(1-alignment)*(pointer?14:8)+(item.kind==='machine'?.3:0)-(questTarget&&alignment>.92?.64:0)-(held?.14:0);
+      if(score>=bestScore)return;
       ray.set(camera.position,vector);
-      ray.far=Math.max(.05,distance-.1);
-      const bodies=[...people.actors.entries()].map(([id,figure])=>avatars.actors.get(id)?.root||figure.actor);
-      const obstruction=ray.intersectObjects([room.group,street.shell,...bodies],true)
-        .find(hit=>hit.distance>.08);
-      if(obstruction && obstruction.distance<distance-.34 && !ownsHit(obstruction.object,item))continue;
+      const clearance=Math.max(.04,distance-.18);
+      for(const blocker of interactionBlockers){
+        if(blocker.index===item.obstacleIndex||blocker.box.containsPoint(camera.position))continue;
+        if(ray.ray.intersectBox(blocker.box,hitPoint)&&hitPoint.distanceToSquared(camera.position)<clearance*clearance)return;
+      }
       nearest=item;
       bestScore=score;
     }
+    if(preferred){
+      const person=preferred.personId?minds.get(preferred.personId)?.person:null;
+      if(person)consider(getPersonTarget(person));
+      else if(!preferred.personId&&(preferred.id!=='blue-sock'||!storyState.sockFound))consider(preferred);
+      if(nearest)return nearest;
+    }
+    for(const item of roomTargets)if(item.id!=='blue-sock'||!storyState.sockFound)consider(item);
+    for(const person of occupants)consider(getPersonTarget(person));
     return nearest;
   }
   function refreshTarget(now) {
     if(!canWalk())return;
-    if(now-lastTarget<110)return;
+    if(now-lastTarget<34)return;
     lastTarget=now;
-    target=currentTarget();
-    find('night-interact').hidden=!target;
-    find('night-crosshair').classList.toggle('available',Boolean(target));
-    surface.dataset.nearby=target?.id||'';
+    const next=currentTarget(null,true);
+    if(next?.id!==target?.id||find('night-interact').hidden===Boolean(next)) {
+      find('night-interact').hidden=!next;
+      find('night-crosshair').classList.toggle('available',Boolean(next));
+      surface.dataset.nearby=next?.id||'';
+    }
+    target=next;
     if(target)setText(find('night-interact').querySelector('span'),
       target.id==='sock-line'&&tales.state.sockFound&&!tales.state.sockReturned?'Clip the matching sock':
         target.id==='order-peg'&&questStep!=='find'?'Look at the claim clip':
         target.machineIndex===10&&questStep==='match'?'Match the care marks':
         target.personId==='attendant'&&questStep==='match'?'Show the claim ticket':target.label);
   }
-  function useTarget() {
+  function useTarget(pointer=null) {
     if(!canWalk())return;
-    target=currentTarget();
+    target=pointer?currentTarget(pointer):currentTarget(null,true,target);
     if(!target)return;
     if(target.kind==='door') {startTransition(false);return;}
     visitor.talkingTo=target.personId||null;
@@ -567,12 +599,14 @@ function mount(renderer) {
       openAngle+=(Number(doorOpen)*.07-openAngle)*Math.min(1,dt*4);
       controller.update(dt,{blocked:!canWalk(),reducedMotion:reduced.matches});
       camera.position.copy(controller.position);
-      desiredLook.copy(controller.getLookDirection()).multiplyScalar(5).add(camera.position);
-      if(picked) {
-        const point=world(picked.x,picked.y);
-        desiredLook.set(point.x,1.38,point.z);
-      }
-      look.lerp(desiredLook,Math.min(1,dt*12));
+      const speaking=visitor.talkingTo&&minds.get(visitor.talkingTo)?.person;
+      const subject=speaking||picked;
+      if(subject) {
+        const point=world(subject.x,subject.y);
+        desiredLook.set(point.x,speaking?1.29:1.38,point.z).sub(camera.position).normalize();
+        followAim.lerp(desiredLook,reduced.matches?1:1-Math.exp(-dt*9)).normalize();
+      } else followAim.copy(controller.getLookDirection());
+      look.copy(camera.position).addScaledVector(followAim,5);
       visitor.x=camera.position.x/scale.x+WORLD.w/2;
       visitor.y=(camera.position.z+3.9)/scale.z;
     }
@@ -591,13 +625,14 @@ function mount(renderer) {
     if(lampLast!==lightsOn) {room.updateLighting(lightsOn);lampLast=lightsOn;}
     if(neonLast!==neonOn) {street.setNeon?.(neonOn);neonLast=neonOn;}
     for(const [i,machine] of laundryMachines)room.updateMachine(i,machine,elapsed/1000);
-    if(!scanning)people.update(minds,reduced.matches?0:seconds,dt);
+    if(!scanning)people.update(minds,reduced.matches?0:seconds,dt,avatars.actors);
     avatars.update(minds,reduced.matches?0:seconds,scanning?0:dt);
     room.updateLife?.(reduced.matches?0:seconds);
     if(scan?.visible) {
       scan.material.uniforms.sweep.value=reduced.matches?15:-8+(seconds*2.1)%16;
       scan.material.uniforms.resolution.value=renderer.getPixelRatio();
     }
+    atmosphere.setQuality?.(film.getQuality?.());
     atmosphere.update(seconds,mode!=='shop',scanning,lightsOn,!reduced.matches);
     film.render(scene,camera,seconds,scanning);
     if(mode==='shop') {
@@ -615,14 +650,16 @@ function mount(renderer) {
         turn-=dx*.009;
         raised=Math.min(6.7,Math.max(.1,raised+dy*.026));
     } else if(mode==='shop' && !tales.active) {
-      if(picked) {
-        camera.getWorldDirection(vector);
-        controller.setPose(controller.position,Math.atan2(-vector.x,-vector.z),Math.asin(vector.y));
-      }
-      picked=null;
-      follow.setAttribute('aria-pressed','false');
+      releaseFollow();
       controller.look(dx,dy);
     }
+  }
+  function releaseFollow(){
+    if(!picked)return;
+    camera.getWorldDirection(vector);
+    controller.setLook(Math.atan2(-vector.x,-vector.z),Math.asin(vector.y));
+    picked=null;
+    follow.setAttribute('aria-pressed','false');
   }
 
   menuButton.addEventListener('click',toggleMenu);
@@ -649,11 +686,13 @@ function mount(renderer) {
     if(!person)return;
     const p=world(person.x,person.y);
     const at=new THREE.Vector3(p.x,1.49,p.z);
-    const options=[[1.17,0],[-1.17,0],[0,1.17],[0,-1.17],[.83,.83],[-.83,.83],[.83,-.83],[-.83,-.83]];
-    for(const [x,z] of options){
+    const heading=minds.get(person.id)?.heading??0;
+    const offsets=[0,.66,-.66,1.32,-1.32,2.05,-2.05,Math.PI];
+    for(const offset of offsets){
+      const x=Math.cos(heading+offset)*1.17,z=Math.sin(heading+offset)*1.17;
       const point=new THREE.Vector3(p.x+x,1.64,p.z+z);
       const tile={x:point.x/scale.x+WORLD.w/2,y:(point.z+3.9)/scale.z};
-      if(pointBlocked(tile,18)||segmentBlocked(tile,person))continue;
+      if(obstacles.some(rect=>pointInRect(tile,rect,12))||segmentBlocked(tile,person))continue;
       viewFrom(point,at);
       return;
     }
@@ -671,11 +710,11 @@ function mount(renderer) {
   function viewFrom(point,at){
     controller.setPose(point);
     const direction=at.clone().sub(controller.position);
-    controller.setPose(controller.position,Math.atan2(-direction.x,-direction.z),Math.atan2(direction.y,Math.hypot(direction.x,direction.z)));
+    controller.setLook(Math.atan2(-direction.x,-direction.z),Math.atan2(direction.y,Math.hypot(direction.x,direction.z)));
   }
   planLink.addEventListener('click',openPlan);
   find('watch-layouts').addEventListener('click',openStudio);
-  find('night-interact').addEventListener('click',useTarget);
+  find('night-interact').addEventListener('click',()=>useTarget());
   find('return-to-walkthrough').addEventListener('click',()=>{
     showStage(true);
     surface.focus({preventScroll:true});
@@ -728,11 +767,11 @@ function mount(renderer) {
   });
 
   surface.addEventListener('pointerdown',event=>{
-    if(dragging||tales.active||(mode!=='street'&&mode!=='shop'))return;
-    if(!menu.hidden)closeMenu();
+    if(event.button!==0||dragging||tales.active||(mode!=='street'&&mode!=='shop'))return;
+    if(!menu.hidden){closeMenu();surface.focus({preventScroll:true});return;}
     surface.focus({preventScroll:true});
     if(document.pointerLockElement===surface) {useTarget();return;}
-    dragging={id:event.pointerId,x:event.clientX,y:event.clientY,travel:0};
+    dragging={id:event.pointerId,x:event.clientX,y:event.clientY,pendingX:0,pendingY:0,travel:0};
     surface.setPointerCapture(event.pointerId);
   });
   surface.addEventListener('pointermove',event=>{
@@ -741,13 +780,18 @@ function mount(renderer) {
     const dx=event.clientX-dragging.x,dy=event.clientY-dragging.y;
     dragging.travel+=Math.hypot(dx,dy);
     dragging.x=event.clientX;dragging.y=event.clientY;
-    if(dragging.travel>3)turnBy(dx,dy);
+    dragging.pendingX+=dx;
+    dragging.pendingY+=dy;
+    if(dragging.travel>3){
+      turnBy(dragging.pendingX,dragging.pendingY);
+      dragging.pendingX=dragging.pendingY=0;
+    }
   });
   surface.addEventListener('pointerup',event=>{
     if(dragging?.id!==event.pointerId)return;
-    const click=dragging.travel<5;
+    const click=dragging.travel<=3;
     dragging=null;
-    if(click && mode==='shop' && !scanning)useTarget();
+    if(click && mode==='shop' && !scanning)useTarget(event);
   });
   surface.addEventListener('lostpointercapture',()=>{dragging=null;});
   surface.addEventListener('wheel',event=>{
@@ -765,8 +809,8 @@ function mount(renderer) {
     const length=Math.hypot(x,y);
     if(length>1) {x/=length;y/=length;}
     knob.style.transform=`translate(${x*24}px,${y*24}px)`;
+    releaseFollow();
     controller.setTouchMove(x,-y);
-    picked=null;
   }
   thumb.addEventListener('pointerdown',event=>{
     if(!canWalk()||joystick!=null)return;
@@ -796,7 +840,7 @@ function mount(renderer) {
       const arrows={ArrowLeft:[-25,0],ArrowRight:[25,0],ArrowUp:[0,-20],ArrowDown:[0,20]};
       if(arrows[event.key]) {event.preventDefault();turnBy(...arrows[event.key]);}
     }
-    if(canWalk()&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))picked=null;
+    if(canWalk()&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))releaseFollow();
   });
   surface.addEventListener('webglcontextlost',event=>{
     event.preventDefault();

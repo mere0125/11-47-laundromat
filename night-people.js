@@ -593,7 +593,7 @@ export function buildPeople(T, scene, patrons, world) {
     group,
     actors,
     setPaused(value){paused=Boolean(value);},
-    update(minds,time,dt){
+    update(minds,time,dt,detailedActors){
       if(paused)return;
       const delta=clamp(Number.isFinite(dt)?dt:0,0,.12);
       const current=new Set(patrons.map(person=>person.id));
@@ -601,6 +601,13 @@ export function buildPeople(T, scene, patrons, world) {
       patrons.forEach((person,index)=>{
         const figure=actors.get(person.id)||makePerson(person,index);
         figure.person=person;
+        if(detailedActors?.has(person.id)){
+          const point=world(person.x,person.y);
+          figure.actor.visible=false;
+          figure.shadow.position.set(point.x,.091,point.z);
+          return;
+        }
+        figure.actor.visible=true;
         updateFigure(figure,minds?.get(person.id),time,delta);
       });
     },

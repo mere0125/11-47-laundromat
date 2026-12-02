@@ -22,6 +22,7 @@ export function makeFirstPerson({
   const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
   let enabled = false, disposed = false;
   let yaw = 0, pitch = 0, eyeHeight = 1.6;
+  let targetYaw = 0, targetPitch = 0, swayYaw = 0, swayPitch = 0;
   let velocityX = 0, velocityZ = 0, touchX = 0, touchForward = 0;
   let stride = 0, stepDistance = 0, bob = 0, wasMoving = false;
   let rectangles = [], people = [];
@@ -89,23 +90,42 @@ export function makeFirstPerson({
     if (!safe) return false;
     eyeHeight = finite(next.y) ? clamp(next.y, 1.2, 2) : 1.6;
     position.set(safe.x, eyeHeight, safe.z);
-    if (finite(nextYaw)) yaw = wrap(nextYaw);
-    if (finite(nextPitch)) pitch = clamp(nextPitch, -1.27, 1.27);
+    setLook(nextYaw, nextPitch);
     stride = stepDistance = bob = 0;
+    swayYaw = swayPitch = 0;
     wasMoving = false;
     clearInput();
     return true;
   }
 
+  function setLook(nextYaw, nextPitch = pitch) {
+    if (disposed) return false;
+    if (finite(nextYaw)) yaw = wrap(nextYaw);
+    if (finite(nextPitch)) pitch = clamp(nextPitch, -1.27, 1.27);
+    targetYaw = yaw;
+    targetPitch = pitch;
+    return true;
+  }
+
   function look(dx, dy) {
     if (!enabled || disposed) return;
-    if (finite(dx)) yaw = wrap(yaw - dx * .00235);
-    if (finite(dy)) pitch = clamp(pitch - dy * .00235, -1.27, 1.27);
+    if (finite(dx)) {
+      const turn = -dx * .00235;
+      targetYaw = wrap(targetYaw + turn);
+      yaw = wrap(yaw + turn * .82);
+    }
+    if (finite(dy)) {
+      const turn = -dy * .00235;
+      targetPitch = clamp(targetPitch + turn, -1.27, 1.27);
+      pitch = clamp(pitch + turn * .82, -1.27, 1.27);
+    }
   }
 
   function getLookDirection() {
-    const horizontal = Math.cos(pitch);
-    return lookDirection.set(-Math.sin(yaw) * horizontal, Math.sin(pitch), -Math.cos(yaw) * horizontal);
+    const viewPitch = pitch + swayPitch;
+    const viewYaw = yaw + swayYaw;
+    const horizontal = Math.cos(viewPitch);
+    return lookDirection.set(-Math.sin(viewYaw) * horizontal, Math.sin(viewPitch), -Math.cos(viewYaw) * horizontal);
   }
 
   function isEditing(target) {
@@ -136,10 +156,14 @@ export function makeFirstPerson({
 
   function setEnabled(next) {
     if (disposed) return;
+    if (enabled === Boolean(next)) return;
     enabled = !!next;
     clearInput();
     if (!enabled) {
       bob = 0;
+      swayYaw = swayPitch = 0;
+      targetYaw = yaw;
+      targetPitch = pitch;
       position.y = eyeHeight;
       wasMoving = false;
     }
@@ -153,15 +177,20 @@ export function makeFirstPerson({
 
   function normalsAt(x, z) {
     const normals = [];
+    const margin = .003;
+    if (x <= bounds.minX + margin) normals.push({x: 1, z: 0});
+    if (x >= bounds.maxX - margin) normals.push({x: -1, z: 0});
+    if (z <= bounds.minZ + margin) normals.push({x: 0, z: 1});
+    if (z >= bounds.maxZ - margin) normals.push({x: 0, z: -1});
     for (const rect of rectangles) {
       const dx = x - clamp(x, rect.minX, rect.maxX);
       const dz = z - clamp(z, rect.minZ, rect.maxZ);
       const d = Math.hypot(dx, dz);
-      if (d > .000001 && d < radius + clearance) normals.push({x: dx / d, z: dz / d});
+      if (d > .000001 && d < radius + clearance + margin) normals.push({x: dx / d, z: dz / d});
     }
     for (const person of people) {
       const dx = x - person.x, dz = z - person.z, d = Math.hypot(dx, dz);
-      if (d > .000001 && d < person.radius) normals.push({x: dx / d, z: dz / d});
+      if (d > .000001 && d < person.radius + margin) normals.push({x: dx / d, z: dz / d});
     }
     return normals;
   }
@@ -209,29 +238,92 @@ export function makeFirstPerson({
     return true;
   }
 
+  function resolveOverlap() {
+    // A patron walking into our capsule should move the camera by the actual
+    // overlap, rather than by a ring of the spawn search.
+    for (let pass = 0; pass < 8; pass++) {
+      position.x = clamp(position.x, bounds.minX, bounds.maxX);
+      position.z = clamp(position.z, bounds.minZ, bounds.maxZ);
+      let pushX = 0, pushZ = 0, depth = 0;
+      function consider(nx, nz, amount) {
+        if (amount <= depth) return;
+        depth = amount;
+        pushX = nx * (amount + .00002);
+        pushZ = nz * (amount + .00002);
+      }
+      for (const rect of rectangles) {
+        const dx = position.x - clamp(position.x, rect.minX, rect.maxX);
+        const dz = position.z - clamp(position.z, rect.minZ, rect.maxZ);
+        const separation = Math.hypot(dx, dz);
+        if (separation > .000001) {
+          consider(dx / separation, dz / separation, radius + clearance - separation);
+        } else {
+          const faces = [
+            {x: -1, z: 0, distance: position.x - rect.minX},
+            {x: 1, z: 0, distance: rect.maxX - position.x},
+            {x: 0, z: -1, distance: position.z - rect.minZ},
+            {x: 0, z: 1, distance: rect.maxZ - position.z}
+          ];
+          const face = faces.reduce((closest, item) => item.distance < closest.distance ? item : closest);
+          consider(face.x, face.z, face.distance + radius + clearance);
+        }
+      }
+      for (const person of people) {
+        const dx = position.x - person.x, dz = position.z - person.z;
+        const separation = Math.hypot(dx, dz);
+        consider(separation > .000001 ? dx / separation : 1, separation > .000001 ? dz / separation : 0, person.radius - separation);
+      }
+      if (depth <= 0) return true;
+      position.x += pushX;
+      position.z += pushZ;
+    }
+    if (!hits(position.x, position.z)) return true;
+    const safe = safePoint(position.x, position.z);
+    if (!safe) return false;
+    position.x = safe.x;
+    position.z = safe.z;
+    return true;
+  }
+
   function slideStep(dx, dz) {
-    const x = position.x, z = position.z;
-    if (freeMove(x, z, dx, dz)) {
-      position.x += dx;
-      position.z += dz;
-      return;
+    let remainingX = dx, remainingZ = dz;
+    for (let contact = 0; contact < 3; contact++) {
+      const x = position.x, z = position.z;
+      const length = Math.hypot(remainingX, remainingZ);
+      if (length < .0000001) break;
+      if (freeMove(x, z, remainingX, remainingZ)) {
+        position.x += remainingX;
+        position.z += remainingZ;
+        break;
+      }
+      // Find the first contact on this sweep, keeping the exact rounded corners.
+      let low = 0, high = 1;
+      for (let pass = 0; pass < 12; pass++) {
+        const fraction = (low + high) / 2;
+        if (freeMove(x, z, remainingX * fraction, remainingZ * fraction)) low = fraction;
+        else high = fraction;
+      }
+      const advance = Math.max(0, low - .00001 / length);
+      position.x += remainingX * advance;
+      position.z += remainingZ * advance;
+      remainingX *= 1 - advance;
+      remainingZ *= 1 - advance;
+      const normals = normalsAt(position.x, position.z);
+      let projected = false;
+      for (const normal of normals) {
+        const into = remainingX * normal.x + remainingZ * normal.z;
+        if (into >= 0) continue;
+        remainingX -= normal.x * into;
+        remainingZ -= normal.z * into;
+        const pressure = velocityX * normal.x + velocityZ * normal.z;
+        if (pressure < 0) {
+          velocityX -= normal.x * pressure;
+          velocityZ -= normal.z * pressure;
+        }
+        projected = true;
+      }
+      if (!projected) break;
     }
-    let bestX = x, bestZ = z, progress = 0;
-    function consider(px, pz) {
-      if (!freeMove(x, z, px - x, pz - z)) return;
-      const dot = (px - x) * dx + (pz - z) * dz;
-      if (dot > progress) {progress = dot; bestX = px; bestZ = pz;}
-    }
-    // Independent axes slide along straight furniture edges and room walls.
-    consider(x + dx, z);
-    consider(x, z + dz);
-    // Tangents let a round body skim a person or a rounded furniture corner.
-    for (const normal of normalsAt(x + dx, z + dz)) {
-      const into = Math.min(0, dx * normal.x + dz * normal.z);
-      consider(x + dx - normal.x * into, z + dz - normal.z * into);
-    }
-    position.x = bestX;
-    position.z = bestZ;
   }
 
   function update(dt, {blocked = false, reducedMotion = false} = {}) {
@@ -241,43 +333,51 @@ export function makeFirstPerson({
     const hidden = typeof document !== 'undefined' && document.hidden;
     const editing = typeof document !== 'undefined' && isEditing(document.activeElement);
     if (blocked || hidden || editing) clearInput();
+    const aimBlend = 1 - Math.exp(-dt * 80);
+    yaw = wrap(yaw + wrap(targetYaw - yaw) * aimBlend);
+    pitch += (targetPitch - pitch) * aimBlend;
     readRoom();
-    if (hits(position.x, position.z)) {
-      // A moving patron can enter our space between frames. Resolve the overlap
-      // without changing that patron's simulation state or counting it as a step.
-      const safe = safePoint(position.x, position.z);
-      if (safe) {position.x = safe.x; position.z = safe.z;}
-      else {clearInput(); return result;}
+    if (hits(position.x, position.z) && !resolveOverlap()) {
+      clearInput();
+      return {moving: false, distance: 0, bob: 0, yaw, pitch};
     }
-
     let strafe = touchX + Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     let forward = touchForward + Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
     const inputLength = Math.hypot(strafe, forward);
     if (inputLength > 1) {strafe /= inputLength; forward /= inputLength;}
     const wantedX = (Math.cos(yaw) * strafe - Math.sin(yaw) * forward) * speed;
     const wantedZ = (-Math.sin(yaw) * strafe - Math.cos(yaw) * forward) * speed;
-    const blend = 1 - Math.exp(-dt * (inputLength > 0 ? 14 : 20));
-    velocityX += (wantedX - velocityX) * blend;
-    velocityZ += (wantedZ - velocityZ) * blend;
-    if (Math.hypot(velocityX, velocityZ) < .001) velocityX = velocityZ = 0;
-    const dx = velocityX * dt, dz = velocityZ * dt;
-    // Short sweeps cannot jump over a thin fixture or across another body.
-    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .035));
+    const acceleration = inputLength > 0 ? 12 : 18;
+    const steps = Math.max(1, Math.ceil(dt * 120));
+    const step = dt / steps;
+    const decay = Math.exp(-acceleration * step);
     let distance = 0;
-    for (let i = 0; i < steps; i++) {
+    for (let index = 0; index < steps; index++) {
+      // Integrate the exponential response over time instead of multiplying the
+      // end-of-frame velocity, which made travel depend on the display rate.
+      const dx = wantedX * step + (velocityX - wantedX) * (1 - decay) / acceleration;
+      const dz = wantedZ * step + (velocityZ - wantedZ) * (1 - decay) / acceleration;
+      velocityX = wantedX + (velocityX - wantedX) * decay;
+      velocityZ = wantedZ + (velocityZ - wantedZ) * decay;
       const x = position.x, z = position.z;
-      slideStep(dx / steps, dz / steps);
+      slideStep(dx, dz);
       distance += Math.hypot(position.x - x, position.z - z);
     }
-    const moving = distance > .00005;
+    if (Math.hypot(velocityX, velocityZ) < .0001) velocityX = velocityZ = 0;
+    const moving = distance > .000001;
     const actualSpeed = dt ? distance / dt : 0;
     stride += distance;
-    const targetBob = !reducedMotion && moving ? Math.sin(stride * Math.PI * 2 / .56) * .012 * Math.min(1, actualSpeed / speed) : 0;
-    bob = reducedMotion ? 0 : bob + (targetBob - bob) * (1 - Math.exp(-dt * 22));
+    const weight = Math.min(1, actualSpeed / speed);
+    const phase = stride * Math.PI * 2 / .60;
+    const targetBob = !reducedMotion && moving ? Math.sin(phase) * .0045 * weight : 0;
+    const settle = 1 - Math.exp(-dt * 19);
+    bob = reducedMotion ? 0 : bob + (targetBob - bob) * settle;
+    swayYaw = reducedMotion ? 0 : swayYaw + ((moving ? Math.sin(phase * .5) * .0005 * weight : 0) - swayYaw) * settle;
+    swayPitch = reducedMotion ? 0 : swayPitch + ((moving ? Math.cos(phase) * .0007 * weight : 0) - swayPitch) * settle;
     position.y = eyeHeight + bob;
     stepDistance += distance;
-    if (stepDistance >= .56) {
-      stepDistance %= .56;
+    if (stepDistance >= .60) {
+      stepDistance %= .60;
       onStep?.({position, speed: actualSpeed});
     }
     if (moving || wasMoving) onMove?.({position, yaw, pitch, speed: actualSpeed, moving, distance});
@@ -305,6 +405,6 @@ export function makeFirstPerson({
     get enabled() {return enabled;},
     setPose,
     spawn(next) {return setPose(next, yaw, pitch);},
-    look, getLookDirection, setEnabled, setTouchMove, update, dispose
+    look, setLook, getLookDirection, setEnabled, setTouchMove, update, dispose
   };
 }

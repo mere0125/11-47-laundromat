@@ -1,4 +1,4 @@
-import {makeLastLoad} from './last-load.js?v=20261127-last-load-final';
+import {makeLastLoad} from './last-load.js?v=20261201-realmotion';
 
 export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMind, getMachine, onLayouts, onFollow, getWeather, onRestart, onDecision, onQuest}) {
   const storageKey='11-47-night-notes-v1';
@@ -84,7 +84,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
   panel.addEventListener('keydown',event=>{
     if(event.key==='Escape') {event.preventDefault();event.stopPropagation();close();return;}
     if(event.key!=='Tab')return;
-    const controls=[...panel.querySelectorAll('button,input,textarea')].filter(el=>!el.disabled&&!el.hidden);
+    const controls=[...panel.querySelectorAll('button,input,textarea,a[href]')].filter(el=>!el.disabled&&!el.hidden);
     if(!controls.length)return;
     const first=controls[0],last=controls.at(-1);
     if(event.shiftKey && (document.activeElement===first || document.activeElement===title)) {

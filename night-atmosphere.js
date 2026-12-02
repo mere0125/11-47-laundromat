@@ -60,6 +60,23 @@ export function buildAtmosphere(T, scene) {
   reflectedRoad.rotation.x = -Math.PI / 2;
   reflectedRoad.position.set(0, .021, 13.42);
   scene.add(reflectedRoad);
+  const reflectionLevels={high:{width:600,height:280,hz:24,movingHz:40},balanced:{width:448,height:208,hz:16,movingHz:24},low:{width:320,height:150,hz:10,movingHz:16}};
+  let quality='high',frameTime=0,lastReflectionTime=-Infinity,reflectionCount=0,reflectionSkips=0;
+  const cameraPosition=new T.Vector3(),lastReflectionPosition=new T.Vector3();
+  const cameraRotation=new T.Quaternion(),lastReflectionRotation=new T.Quaternion();
+  const renderReflection=reflectedRoad.onBeforeRender;
+  reflectedRoad.onBeforeRender=function(renderer,mainScene,camera){
+    camera.getWorldPosition(cameraPosition);
+    // The camera crosses the doorway before the transition's UI mode changes.
+    const indoors=Math.abs(cameraPosition.x)<7.8&&cameraPosition.z<5.44&&cameraPosition.z> -3.95&&cameraPosition.y<3.9;
+    if(indoors){reflectionSkips++;return;}
+    camera.getWorldQuaternion(cameraRotation);
+    const moving=cameraPosition.distanceToSquared(lastReflectionPosition)>.0081||cameraRotation.angleTo(lastReflectionRotation)>.025;
+    const budget=reflectionLevels[quality];
+    if(frameTime-lastReflectionTime<1/(moving?budget.movingHz:budget.hz)){reflectionSkips++;return;}
+    renderReflection.call(this,renderer,mainScene,camera);
+    lastReflectionTime=frameTime;lastReflectionPosition.copy(cameraPosition);lastReflectionRotation.copy(cameraRotation);reflectionCount++;
+  };
 
   let seed = 14729;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -102,6 +119,14 @@ export function buildAtmosphere(T, scene) {
   let displayedWetness=1;
   let previousTime;
   return {
+    setQuality(level){
+      if(!reflectionLevels[level]||quality===level)return;
+      quality=level;
+      const tier=reflectionLevels[level];reflectedRoad.getRenderTarget().setSize(tier.width,tier.height);
+      geometry.setDrawRange(0,(level==='low'?1700:level==='balanced'?2200:2700)*2);
+      lastReflectionTime=-Infinity;
+    },
+    getStats(){return {quality,reflectionUpdates:reflectionCount,reflectionSkips,reflectionHz:reflectionLevels[quality].hz,rainSegments:geometry.drawRange.count===Infinity?2700:geometry.drawRange.count/2};},
     // Visual response to the supplied observed rate, rather than a rainfall forecast.
     setRain(rateMmH) {
       if(rateMmH===null||rateMmH===undefined||rateMmH==='')return;
@@ -114,6 +139,7 @@ export function buildAtmosphere(T, scene) {
       targetWetness=.34+.66*Math.min(1,Math.sqrt(bounded/8));
     },
     update(time,street,scan,on,motion) {
+      frameTime=time;
       const seconds = motion ? time : 0;
       rain.visible = !scan && motion && rainDensity>0;
       reflectedRoad.visible = street && !scan;
@@ -131,17 +157,17 @@ export function buildAtmosphere(T, scene) {
 
 function buildNeighborhood(T) {
   const block=new T.Group();
+  block.name='Distant street block';
   const facades=['#202f46','#29374a','#27364b','#223148'].map(color=>new T.MeshStandardMaterial({color,roughness:.93}));
   const eaves=new T.MeshStandardMaterial({color:'#172335',roughness:.9});
   const shutters=new T.MeshStandardMaterial({color:'#36445a',roughness:.8});
   const windowOff=new T.MeshStandardMaterial({color:'#141e2a',roughness:.61});
   const windows=['#a9895c','#7d97aa','#ab9772'].map(color=>new T.MeshBasicMaterial({color,fog:true}));
   const cube=new T.BoxGeometry(1,1,1);
+  const batches=new Map();
   function box(mat,x,y,z,w,h,d) {
-    const mesh=new T.Mesh(cube,mat);
-    mesh.position.set(x,y,z);
-    mesh.scale.set(w,h,d);
-    block.add(mesh);
+    if(!batches.has(mat))batches.set(mat,[]);
+    batches.get(mat).push([x,y,z,w,h,d]);
   }
   for (let i=0;i<10;i++) {
     const x=-38+i*8.2+(i%3)*.3, z=-32-(i%2)*3.2, h=5.5+(i%4)*1.55;
@@ -175,6 +201,15 @@ function buildNeighborhood(T) {
       line.push(new T.Vector3(t*span-span/2,6.73+lane-.95*Math.sin(t*Math.PI),cableZ+lane*.91));
     }
     block.add(new T.Line(new T.BufferGeometry().setFromPoints(line),powerline));
+  }
+  // The neighboring architecture is static: one instanced draw per finish replaces hundreds of submissions.
+  const transform=new T.Object3D();
+  for(const [surface,parts] of batches){
+    const batch=new T.InstancedMesh(cube,surface,parts.length);
+    parts.forEach(([x,y,z,w,h,d],index)=>{
+      transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix();batch.setMatrixAt(index,transform.matrix);
+    });
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();block.add(batch);
   }
   return block;
 }

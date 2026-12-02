@@ -438,3 +438,25 @@ body.in-walkthrough { overflow: hidden; }
   .stamp-controls { grid-template-columns:repeat(2, minmax(0,1fr)); }
   .night-dialogue[data-theme="claim"], .night-dialogue[data-theme="journal"] { max-height:calc(100svh - 90px); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .night-dialogue:not([hidden]) { animation: note-in 150ms ease-out both; }
+  @keyframes note-in {
+    from { opacity:0; transform:translate(-50%, 7px); }
+    to { opacity:1; transform:translate(-50%, 0); }
+  }
+}
+
+@media (min-width:761px) {
+  .night-dialogue[data-theme="conversation"] {
+    left:clamp(24px,4.5vw,64px);
+    bottom:clamp(32px,6vh,58px);
+    width:min(450px,38vw);
+    transform:none;
+    animation-name: conversation-in;
+  }
+  @keyframes conversation-in {
+    from { opacity:0; transform:translateY(7px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+}
