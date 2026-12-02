@@ -2,7 +2,7 @@
 
 An interactive spatial-agent study by Mere Cui for Spatial AI.
 
-Nine people share a late-night laundromat. Occupants have live locations, the floor can be queried, and the room compares two distinct spatial metrics.
+Nine people share a late-night laundromat on a fictional side street in Kōenji, a real neighborhood in Tokyo’s Suginami ward. The Chūō Line and the neighborhood’s record shops, music venues, and secondhand clothing shops inform the setting. Occupants have live locations, the floor can be queried, and the room compares two distinct spatial metrics. [Suginami’s Kōenji guide](https://experience-suginami.tokyo/koenji/)
 
 ## Metrics
 
@@ -40,9 +40,9 @@ In **The last load**, find claim ticket 47 beside the night book, match its thre
 
 The journal's **Weather and arrivals** view shows the conditions and admissions for this shift. It can start a new run with an authored rainy night, a dry comparison, or a current [Open-Meteo Tokyo estimate](https://open-meteo.com/en/docs) when available. The dry comparison changes rain alone. The weather is fixed for the run. Rain sets the modeled interval between arrivals (60–90 simulation seconds) and adds time before late guests leave after finishing their laundry. These coefficients are authored assumptions. Weather comes from a Tokyo reference point. The layout comparison has its own historical rain inputs.
 
-The opening shift uses nine distinct adult characters from the [Microsoft Rocketbox library](https://github.com/microsoft/Microsoft-Rocketbox), each with its own build, face, hair, and clothing. The characters retain the source proportions and are scaled to standing heights between 1.60 and 1.79 meters. Motion blends Quaternius's CC0 movement clips with planted steps, gaze, and gestures driven by agent state. See the [Rocketbox license](assets/people/residents/ROCKETBOX-LICENSE.txt).
+The shift opens with nine adult characters. Nine additional character models appear as late arrivals, including a bike courier, a stallholder, and a club DJ. Each model has its own build, face, hair, and clothing adapted from the [Microsoft Rocketbox library](https://github.com/microsoft/Microsoft-Rocketbox). Motion blends Quaternius's CC0 movement clips with planted steps, gaze, and gestures driven by agent state. See the [Rocketbox license](assets/people/residents/ROCKETBOX-LICENSE.txt).
 
-The shop uses warm interior light against cool rain reflections. Individual wearable details include an attendant's inspection terminal, the student's earpiece, and the blue-coated customer's optical display. A backlit Japanese status sign follows the shop's open or closed state.
+Warm task lights sit among the cooler fixtures along the machine banks. The attendant has a waxed work apron and inspection terminal. The courier has reflective tape and a waterproof pack, and the DJ wears padded headphones. Garment panels take their weights from the mesh they cover, so they follow the torso into a turn. A backlit Japanese status sign follows the shop's open or closed state.
 
 The interior includes timber wall panels, worn tile, stitched laundry, canvas bags, wire carts, a reading lamp and an animated fan. The scene remains a modeled interpretation rather than a scan of a real Japanese shop. See [asset sources and license details](assets/people/SOURCES.txt).
 
@@ -81,7 +81,7 @@ People yield when the next step would bring bodies within 24 plan units, try kno
 
 ### A busier room
 
-**9 MORE PEOPLE** adds nine customers with independent maps, bringing the room to 18. **Shared traces** overlays unique-person counts per traversed floor tile and counts of people who independently discovered the same landmark. This is an observer's aggregate, never a shared map supplied to agents. **START OVER** restores the original nine people and clears knowledge, machine ownership, goals and aggregate traces.
+**9 MORE PEOPLE** adds nine customers with independent maps, bringing the room to 18 distinct people when used from the starting population. Guests already in the room count toward that capacity. **Shared traces** overlays unique-person counts per traversed floor tile and counts of people who independently discovered the same landmark. This is an observer's aggregate, never a shared map supplied to agents. **START OVER** restores the original nine people and clears knowledge, machine ownership, goals and aggregate traces.
 
 **LOOK AROUND** rotates the selected person's sensor. **JAM A DRYER** changes the world; an agent must observe the fault before knowing it. Clicking a remembered landmark requests a route using that person's knowledge. Manual floor clicks and dragging remain available; **let them decide** returns control to the agent. Pause freezes simulation time and movement.
 

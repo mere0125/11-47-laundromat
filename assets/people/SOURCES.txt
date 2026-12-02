@@ -13,10 +13,20 @@ bluecoat  Male_Adult_17
 sleeping  Male_Adult_13
 raincoat  Male_Adult_05
 mere      Female_Adult_07
+courier   Female_Adult_12
+nightshift Female_Adult_04
+vendor    Male_Adult_12
+hoodie    Male_Adult_18
+dj        Female_Party_02
+nurse     Female_Adult_02
+mechanic  Male_Adult_04
+tailor    Female_Adult_06
+photographer Male_Adult_09
 
 Browser exports retain one detail level of the original character meshes,
 rigs, and textures. Geometry is scaled from centimeters to meters, opaque
 color maps are packed as JPEG, and cutout surfaces use alpha-masked PNG.
+The nine late-arrival color maps have local fabric and reflective trim edits.
 The models contain no animation tracks. The browser retargets movement
 and adds posture, gaze, foot placement and gestures at runtime.
 

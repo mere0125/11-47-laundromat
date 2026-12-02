@@ -16,7 +16,7 @@ export function buildAtmosphere(T, scene) {
   luminous.shadow.normalBias=.022;
   scene.add(luminous,luminous.target);
   const warm = [-5.4, 0, 5.4].map(x => {
-    const light = new T.SpotLight('#f2c793', 8.0, 10, .95, .88, 2);
+    const light = new T.SpotLight(x===0?'#f2c793':x<0?'#c2dbd7':'#dfb7b1', 8.0, 10, .95, .88, 2);
     light.position.set(x, 2.92, 1.55);
     light.target.position.set(x*.82,.3,.55);
     scene.add(light,light.target);

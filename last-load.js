@@ -54,7 +54,7 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
   }
   function weatherCard() {
     const info = getWeather();
-    open('The night book','Outside the window',[
+    open('The night book','Kōenji after dark',[
       info.label,
       `${info.arrived} let in since you arrived. ${info.turnedAway} turned away. ${info.departed} went home.`,
       `An arrival about every ${info.interval} seconds. After folding and returning to the door, guests wait another ${info.linger} seconds before leaving.`,
@@ -83,7 +83,7 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
     const options = [{label:'Weather and arrivals',action:weatherCard}];
     if(step !== 'find') options.unshift({label:'Read the claim ticket',action:ticket});
     if(step === 'decide') options.unshift({label:'Decide for tonight',action:choose});
-    open('The night book','The last load',[
+    open('Kōenji, Tokyo','The last load',[
       'The woman in pink is waiting for her daughter’s uniform. Somewhere in the shop is the ticket that goes with it.',
       stageCopy[step],
       `${info.shortLabel}. ${info.arrived} late ${info.arrived === 1 ? 'arrival' : 'arrivals'} let in.`
@@ -92,7 +92,7 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
   function choose() {
     open('At the end of the night','Leave the light on?',[
       'She folds the uniform over her arm. The attendant looks out through the glass.',
-      '“We can leave the sign lit a little longer, if you think someone else is coming.”'
+      '“People cut through here from Kōenji Station. If the sign’s on, they know they can come in.”'
     ],[
       {label:'Leave it on',action:()=>end('open')},
       {label:'Close for tonight',action:()=>end('closed')}
@@ -101,7 +101,7 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
   function end(value) {
     next(value);
     onDecision(value);
-    const line = value === 'open' ? 'The sign stays lit. A late customer can still walk in from the street.' : 'The last load is claimed. The sign goes dark, and anyone else will have to come back tomorrow.';
+    const line = value === 'open' ? 'The sign stays lit. Someone coming up from the station can still walk in.' : 'The sign goes dark. The next load will have to wait until morning.';
     open('Last load','A little less rain',[
       'The woman in pink slips the uniform into her bag. Tomorrow’s clothes are ready.',
       line
@@ -172,7 +172,7 @@ export function makeLastLoad({open, close, onChange, onSound, getWeather, onRest
     if(target.personId !== 'window') return false;
     if(step === 'find') {
       open('Woman in pink','The school uniform',[
-        '“My daughter needs it in the morning. I clipped the claim ticket by the night book. Would you check which load it is?”'
+        '“My daughter has school across the tracks. I clipped the claim ticket by the night book. Would you check which load it is?”'
       ],[{label:'Open the night book',action:journal}]);
       return true;
     }

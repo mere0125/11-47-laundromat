@@ -1,12 +1,12 @@
 import * as THREE from './vendor/three.module.min.js';
-import {buildStreet} from './street-model.js?v=20261202-midnight';
-import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261202-midnight';
+import {buildStreet} from './street-model.js?v=20261202-koenji';
+import {buildAtmosphere,makeScan} from './night-atmosphere.js?v=20261202-koenji';
 import {buildPeople} from './night-people.js?v=20261201-realmotion';
 import {makeNightSound} from './night-sound.js?v=20261127-last-load-final';
 import {makeFirstPerson} from './first-person.js?v=20261201-realmotion';
 import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261202-midnight';
-import {makeNightTales} from './night-tales.js?v=20261202-midnight';
-import {makeNightAvatars} from './night-avatars.js?v=20261202-midnight';
+import {makeNightTales} from './night-tales.js?v=20261202-koenji';
+import {makeNightAvatars} from './night-avatars.js?v=20261202-koenji';
 import {makeWeatherShift} from './weather-shift.js?v=20261127-last-load-final';
 
 const stage=document.querySelector('#night-walkthrough');
@@ -470,6 +470,7 @@ function mount(renderer) {
   }
   function updateLabels() {
     surface.dataset.peopleReady=avatars.ready?String(avatars.count):surface.dataset.peopleReady||'loading';
+    surface.dataset.peopleVariants=String(avatars.variants);
     for(const id of personTargets.keys())if(!minds.has(id))personTargets.delete(id);
     const rendering=film.getStats?.();
     if(rendering){
@@ -603,7 +604,12 @@ function mount(renderer) {
       const subject=speaking||picked;
       if(subject) {
         const point=world(subject.x,subject.y);
-        desiredLook.set(point.x,speaking?1.29:1.38,point.z).sub(camera.position).normalize();
+        const head=speaking&&avatars.actors.get(speaking.id)?.vrm.humanoid.getRawBoneNode('head');
+        if(head){
+          head.getWorldPosition(desiredLook);
+          desiredLook.y-=.04;
+        }else desiredLook.set(point.x,speaking?1.42:1.38,point.z);
+        desiredLook.sub(camera.position).normalize();
         followAim.lerp(desiredLook,reduced.matches?1:1-Math.exp(-dt*9)).normalize();
       } else followAim.copy(controller.getLookDirection());
       look.copy(camera.position).addScaledVector(followAim,5);

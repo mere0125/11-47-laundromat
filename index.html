@@ -4,21 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>11:47 Laundromat</title>
-    <meta name="description" content="A playable night shift in a Japanese laundromat. Find the last load, then see how the room changes with the weather." />
+    <meta name="description" content="A playable night shift in Kōenji, Tokyo. Find the last load, then see how the laundromat changes with the weather." />
     <link rel="stylesheet" href="styles.css?v=20261114-night" />
     <link rel="stylesheet" href="opening.css?v=20261114-night" />
     <link rel="stylesheet" href="night-story.css?v=20261114-night" />
     <link rel="stylesheet" href="layout-studio.css?v=20261114-night" />
-    <link rel="stylesheet" href="night-walkthrough.css?v=20261201-realmotion" />
+    <link rel="stylesheet" href="night-walkthrough.css?v=20261202-koenji" />
   </head>
   <body>
     <main id="opening" class="opening">
       <div class="opening-copy">
         <h1><span>11:47</span> Laundromat</h1>
-        <p>One dryer has gone quiet. Mere comes in out of the rain and looks for a free washer.</p>
+        <p>Kōenji, Tokyo. A train goes by. One dryer has gone quiet, and a school uniform has to be ready by morning.</p>
       </div>
       <div class="storefront">
-        <canvas id="storefront-art" width="1640" height="1280" role="img" aria-label="A lit laundromat on a wet street, with a repair notice taped to the glass door."></canvas>
+        <canvas id="storefront-art" width="1640" height="1280" role="img" aria-label="A lit laundromat on a rainy street in Kōenji, Tokyo, with a repair notice on the door."></canvas>
         <canvas id="storefront-weather" width="1230" height="960" aria-hidden="true"></canvas>
         <button id="enter-laundromat" class="entry-door" type="button">
           <span>Push the door</span>
@@ -27,7 +27,7 @@
     </main>
 
     <main id="night-walkthrough" hidden data-place="street">
-      <canvas id="night-lens" tabindex="0" aria-label="Three-dimensional laundromat at night"></canvas>
+      <canvas id="night-lens" tabindex="0" aria-label="Three-dimensional laundromat at night in Kōenji, Tokyo"></canvas>
       <div class="night-shade" aria-hidden="true"></div>
       <div id="night-curtain" aria-hidden="true"></div>
       <div class="lens-header">
@@ -50,8 +50,9 @@
       </nav>
       <div id="street-caption" class="lens-foot">
         <div>
+          <p class="street-location">Kōenji, Tokyo <span lang="ja">高円寺</span></p>
           <h1><span>11:47</span> Laundromat</h1>
-          <p id="street-story">A school uniform has to be ready by morning. One dryer light stays red.</p>
+          <p id="street-story">A train goes by. Inside, a school uniform has to be ready by morning. One dryer light stays red.</p>
         </div>
         <button id="walk-door" class="lens-action" type="button">Push the door</button>
       </div>
@@ -80,7 +81,7 @@
         <div class="sign-copy">
           <p>午前零時前の最後の洗濯</p>
           <h1 id="room-title" tabindex="-1"><span>11:47</span> コインランドリー</h1>
-          <small>the last wash before midnight</small>
+          <small>Kōenji, Tokyo</small>
         </div>
         <div class="shop-time">
           <time id="clock">11:47:00 PM</time>
@@ -274,7 +275,7 @@
     </main>
     <script src="app.js?v=20261202-midnight"></script>
     <script src="scene.js?v=20261114-final1"></script>
-    <script src="agents.js?v=20261127-last-load-guests"></script>
+    <script src="agents.js?v=20261202-koenji"></script>
     <script src="memory-view.js?v=20261112-memory"></script>
     <script src="opening.js?v=20261114-final1"></script>
     <script src="storefront-weather.js?v=1"></script>
@@ -283,7 +284,7 @@
     <script src="layout-drawing.js?v=20261114-final1"></script>
     <script src="layout-studio.js?v=20261114-night"></script>
     <script src="night-story.js?v=1"></script>
-    <script src="laundry-model.js?v=20261127-last-load-final"></script>
-    <script type="module" src="night-walkthrough.js?v=20261202-midnight"></script>
+    <script src="laundry-model.js?v=20261202-koenji"></script>
+    <script type="module" src="night-walkthrough.js?v=20261202-koenji"></script>
   </body>
 </html>

@@ -2,12 +2,15 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
 import {VRMCore,VRMHumanoid,VRMExpression,VRMExpressionManager,VRMExpressionMorphTargetBind} from './vendor/three-vrm.module.min.js';
-import {fitWearable} from './night-wearables.js?v=20261202-midnight';
-import {makeAvatarMotion} from './night-avatar-motion.js?v=20261202-midnight';
+import {fitNightClothes} from './night-clothes.js?v=20261202-koenji';
+import {fitWearable} from './night-wearables.js?v=20261202-koenji';
+import {makeAvatarMotion} from './night-avatar-motion.js?v=20261202-koenji';
 
 const height={mere:1.64,window:1.60,attendant:1.74,sleeping:1.68,bluecoat:1.79,student:1.73,reader:1.65,scarf:1.71,raincoat:1.67};
 const cast=Object.keys(height);
-const visitorWardrobe=['bluecoat','reader','student','scarf','sleeping','raincoat'];
+const guestHeight={courier:1.57,nightshift:1.72,vendor:1.84,hoodie:1.66,dj:1.69,
+  nurse:1.56,mechanic:1.87,tailor:1.65,photographer:1.78};
+const visitorWardrobe=Object.keys(guestHeight);
 const bones={hips:['Hips','Bip01 Pelvis'],spine:['Spine','Bip01 Spine'],chest:['Spine1','Bip01 Spine1'],
   upperChest:['Spine2','Bip01 Spine2'],neck:['Neck','Bip01 Neck'],head:['Head','Bip01 Head'],jaw:['Jaw','Bip01 MJaw']};
 const limbs={Eye:['Eye','Eye'],Shoulder:['Shoulder','Clavicle'],UpperArm:['Arm','UpperArm'],LowerArm:['ForeArm','Forearm'],
@@ -77,6 +80,27 @@ function connectRig(body,map){
   return new VRMCore({scene:body,meta:{metaVersion:'1'},humanoid,expressionManager:expressions});
 }
 
+function bindEyelids(head){
+  const joints=new Map(head.children.map(node=>[boneKey(node.name),node]));
+  const pairs=[];
+  for(const side of ['l','r']){
+    const top=joints.get(`bip01${side}eyeblinktop`);
+    const bottom=joints.get(`bip01${side}eyeblinkbottom`);
+    if(!top||!bottom)continue;
+    pairs.push({
+      top,bottom,topRest:top.position.clone(),bottomRest:bottom.position.clone(),
+      gap:bottom.position.clone().sub(top.position)
+    });
+  }
+  if(!pairs.length)return null;
+  return value=>{
+    for(const {top,bottom,topRest,bottomRest,gap} of pairs){
+      top.position.copy(topRest).addScaledVector(gap,.76*value);
+      bottom.position.copy(bottomRest).addScaledVector(gap,-.24*value);
+    }
+  };
+}
+
 export function makeNightAvatars(scene,people,patrons,world) {
   const motion=makeAvatarMotion(T,{world,patrons});
   const loader=new GLTFLoader();
@@ -84,49 +108,56 @@ export function makeNightAvatars(scene,people,patrons,world) {
   const live=new Map();
   let enabled=false,loading=false,disposed=false;
 
-  function modelFor(person,index){
-    const slot=(index-cast.length)%visitorWardrobe.length;
-    const preferred=cast.includes(person.id)?person.id:visitorWardrobe[(slot+visitorWardrobe.length)%visitorWardrobe.length];
-    return models.get(preferred);
+  function identity(person){
+    return person.avatarId||person.id;
   }
-  function attachCharacter(person,index){
-    const source=modelFor(person,index);
+  function modelFor(person){
+    return models.get(identity(person));
+  }
+  async function loadModel(name){
+    const gltf=await loader.loadAsync(new URL(`./assets/people/residents/${name}.glb`,import.meta.url).href);
+    findRig(gltf.scene);
+    if(!disposed)models.set(name,gltf.scene);
+  }
+  function attachCharacter(person){
+    const role=identity(person);
+    const source=modelFor(person);
     if(!source)return;
     const body=cloneSkeleton(source);
     body.traverse(mesh=>{
       if(!mesh.isMesh)return;
       mesh.castShadow=true;
       mesh.receiveShadow=true;
-      if(mesh.isSkinnedMesh){
-        if(!mesh.boundingSphere){mesh.computeBoundingSphere();mesh.boundingSphere.radius+=.40;}
-      }
     });
     body.updateMatrixWorld(true);
     const map=findRig(body);
     const stature=alignBody(body,map);
+    const meshScale=new T.Vector3();
+    body.traverse(mesh=>{
+      if(!mesh.isSkinnedMesh)return;
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius+=.28/mesh.getWorldScale(meshScale).y;
+    });
     const rig=new T.Group();
     rig.add(body);
     rig.updateMatrixWorld(true);
     const vrm=connectRig(rig,map);
-    const wearable=fitWearable(person.id,rig,vrm.humanoid);
+    const wearable=fitWearable(role,rig,vrm.humanoid);
+    const clothes=fitNightClothes(role,rig,vrm.humanoid);
     const root=new T.Group();
     root.name=person.name;
-    root.scale.setScalar((height[person.id]||1.61+(index%5)*.041)/stature);
+    root.scale.setScalar((height[role]||guestHeight[role]||1.68)/stature);
     root.add(rig);
     scene.add(root);
-    try{motion.attach(person.id,vrm,root);}catch(error){wearable?.dispose();root.removeFromParent();throw error;}
-    live.set(person.id,{vrm,root,person,wearable});
+    try{motion.attach(person.id,vrm,root,bindEyelids(map.head.node));}catch(error){wearable?.dispose();clothes?.dispose();root.removeFromParent();throw error;}
+    live.set(person.id,{vrm,root,person,wearable,clothes});
   }
   async function load(){
     if(loading||enabled||disposed)return;
     loading=true;
     try{
       const gaitRequest=loader.loadAsync(new URL('./assets/people/movements.glb',import.meta.url).href).catch(()=>null);
-      const modelRequests=cast.map(async name=>{
-        const gltf=await loader.loadAsync(new URL(`./assets/people/residents/${name}.glb`,import.meta.url).href);
-        findRig(gltf.scene);
-        if(!disposed)models.set(name,gltf.scene);
-      });
+      const modelRequests=cast.map(loadModel);
       const [records,gait]=await Promise.all([Promise.allSettled(modelRequests),gaitRequest]);
       if(disposed)return;
       if(!models.size)throw new Error('No resident models could be loaded.');
@@ -134,17 +165,21 @@ export function makeNightAvatars(scene,people,patrons,world) {
         if(record.status==='rejected')console.warn(`Could not load the ${cast[index]} model.`,record.reason);
       });
       if(gait)motion.setAnimationSource(gait);
-      for(const [index,person] of patrons.entries()){
+      for(const person of patrons){
         if(disposed)return;
-        attachCharacter(person,index);
+        attachCharacter(person);
         await new Promise(resolve=>setTimeout(resolve,0));
       }
       enabled=true;
+      for(const name of visitorWardrobe){
+        void loadModel(name).catch(error=>console.warn(`Could not load the ${name} model.`,error));
+      }
     }finally{loading=false;}
   }
   function free(id,character){
     motion.detach(id);
     character.wearable?.dispose();
+    character.clothes?.dispose();
     character.root.removeFromParent();
     live.delete(id);
   }
@@ -154,8 +189,8 @@ export function makeNightAvatars(scene,people,patrons,world) {
       if(minds.get(id)?.person!==character.person)free(id,character);
     }
     if(enabled){
-      const late=patrons.find((person,index)=>!live.has(person.id)&&modelFor(person,index));
-      if(late)attachCharacter(late,patrons.indexOf(late));
+      const late=patrons.find(person=>!live.has(person.id)&&modelFor(person));
+      if(late)attachCharacter(late);
     }
     for(const character of live.values())character.root.visible=people.group.visible;
     if(!people.group.visible)return;
@@ -170,6 +205,7 @@ export function makeNightAvatars(scene,people,patrons,world) {
     load,update,motion,actors:live,
     get ready(){return enabled;},
     get count(){return live.size;},
+    get variants(){return models.size;},
     dispose(){
       disposed=true;
       for(const [id,character] of live)free(id,character);

@@ -1,4 +1,4 @@
-import {makeLastLoad} from './last-load.js?v=20261202-midnight';
+import {makeLastLoad} from './last-load.js?v=20261202-koenji';
 
 export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMind, getMachine, onLayouts, onFollow, getWeather, onRestart, onDecision, onQuest}) {
   const storageKey='11-47-night-notes-v1';
@@ -98,7 +98,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
     save({bookRead:true});
     onSound?.('paper');
     open('The notebook beside the bench','Whoever’s here next',[
-      '11:18 — Someone brought the plant back inside. It was getting soaked.',
+      '11:18 — Rain dripped through the rail bridge again. The umbrella with the taped handle is spare.',
       '11:39 — Blue sock on the folding table. If it’s yours, its other half is clipped by the window.',
       state.sockReturned ? '11:47 — Two blue socks, together again.' : 'The next line is empty.'
     ],[
@@ -134,7 +134,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
     if(id==='attendant') {
       const machine=getMachine(10);
       const line=machine?.fault
-        ? phase==='servicing' ? '“Just the belt. Give me a minute. You can hear the other drums from here.”'
+        ? phase==='servicing' ? '“The terminal says replace the whole drum. I’m trying a new belt first.”'
           : '“The red light on Three? I’ll get to it. There’s always one machine with other plans.”'
         : '“Three’s turning again. I’ll leave the next shift a note. The aisle still needs looking at.”';
       open('Night attendant','Still here',[
@@ -144,18 +144,28 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
       return;
     }
     const names={mere:'Mere',window:'Woman by the window',sleeping:'Man by the bench',bluecoat:'Blue coat',student:'Student',reader:'Reader',scarf:'Red scarf',raincoat:'Mustard vest'};
+    const role=mind?.person?.avatarId||id;
     const busy=phase==='folding'||phase==='loading'||phase==='unloading';
     const quote={
       mere:busy?'“I always lose track of which edge I’ve already folded.”':'“I came in for one load. The rain seems to have settled in.”',
       window:state.sockReturned?'“You found the other one? They belong to my daughter. I was about to give up.”':state.sockFound?'“Oh! The other one’s clipped by the window. Would you put them together?”':'“One tiny blue sock. I’ve checked the drum three times.”',
-      sleeping:'“I’m awake. Just listening for the machine to stop.”',
-      bluecoat:'“My coat’s still damp. At least the room is warm.”',
-      student:'“My phone says the rain stops in ten minutes. It said that ten minutes ago.”',
-      reader:'“It’s the same book every Thursday. I only read it while the washing’s on.”',
-      scarf:'“I sort everything before I come. Somehow it all gets mixed up again.”',
-      raincoat:'“I could’ve waited at home. This is nicer.”'
-    }[id] || '“A few more minutes, I think.”';
-    open('',names[id]||'A late arrival',[quote]);
+      sleeping:'“I open the bakery at five. Wake me if you hear my dryer.”',
+      bluecoat:'“My visor kept sending me back to the station. I switched it off at the bridge.”',
+      student:'“We rehearsed under the tracks. Couldn’t hear our drummer when a train went over.”',
+      reader:'“I hem trousers at a secondhand shop. Here I get two chapters between loads if nobody asks for a hand.”',
+      scarf:'“The record shop closed an hour ago. I can still hear the last side I played.”',
+      raincoat:'“If you’re going out, take the umbrella with tape on the handle. It’s mine. I’m here most nights.”',
+      courier:'“The last delivery took me back across the tracks. I’m leaving the jacket in until it’s actually dry.”',
+      nightshift:'“The station turnstiles didn’t mind the rain. My boots did.”',
+      vendor:'“My stall’s cloth banner is in the wash. The scanner can wait until morning.”',
+      hoodie:'“I caught a train as far as Kōenji. I’ll walk the rest once my sleeves dry.”',
+      dj:'“I played across the tracks. It’s the first place tonight I can tell the sound is coming from one machine.”',
+      nurse:'“The clinic closes before nine. I’m always the last one to leave.”',
+      mechanic:'“The chain on my bike slipped by the station. I should’ve brought the apron I don’t mind getting dirty.”',
+      tailor:'“The shop next door asked if I could get a curtain back before they open. My own laundry can wait.”',
+      photographer:'“The last train was in my frame for about a second. The rain’s been in every frame.”'
+    }[role] || '“A few more minutes, I think.”';
+    open('',names[id]||mind?.person?.name||'A late arrival',[quote]);
   }
   function interact(target) {
     if(active || !target)return;
@@ -177,7 +187,7 @@ export function makeNightTales({host, onOpen, onClose, onChange, onSound, getMin
           onSound?.('paper');
           open('The lost-and-found line','A pair, at last',[
             'You clip the blue sock beside the other one.',
-            'The woman in the pink coat notices. She smiles and gives you a small wave.'
+            'The woman in pink notices. She smiles and gives you a small wave.'
           ]);
         } else {
           open('By the window','Things left behind',[

@@ -790,7 +790,7 @@
     readingLight.position.set(0,-.13,-.05);readingLight.target.position.set(.1,-1.45,-1.34);
     corner.add(readingLight,readingLight.target);lights.push({lamp:readingLight,intensity:5.5});
 
-    const tubeCool = material('#efd0a5', {emissive: '#f0c38a', emissiveIntensity: .95, roughness: .29});
+    const tubeCool = material('#b9d6ce', {emissive: '#88c0bc', emissiveIntensity: .95, roughness: .29});
     const tubeWarm = material('#f3d09c', {emissive: '#f0c38a', emissiveIntensity: 1.0, roughness: .31});
     const circuit = material('#4b515d', {metalness: .45});
     const span = Math.abs(max.x - min.x);
@@ -802,7 +802,7 @@
       for (const xPlan of [.18, .49, .80]) {
         const x = data.world(data.width * xPlan, data.height * yPlan).x;
         const length = 1.75;
-        const warm = xPlan === .49 && yPlan > .5;
+        const warm = xPlan === .49;
         box(group, satin, x, y + .044, location.z, length + .08, .065, .211);
         for (const offset of [-.053, .053]) {
           box(group, warm ? tubeWarm : tubeCool, x, y, location.z + offset, length, .031, .055);
@@ -812,7 +812,7 @@
           box(group, circuit, x + end * .68, y + .119, location.z, .018, .149, .018);
         }
         const intensity = warm ? 5.5 : 4.8;
-        const lamp = new THREE.PointLight(warm ? '#f5c992' : '#f0cda0', intensity, 8, 2);
+        const lamp = new THREE.PointLight(warm ? '#f5c992' : '#aed5d3', intensity, 8, 2);
         lamp.position.set(x, y - .122, location.z);
         group.add(lamp);
         lights.push({lamp, intensity});
@@ -855,7 +855,7 @@
     function updateLighting(enabled) {
       tubeCool.emissiveIntensity = enabled ? .95 : 0;
       tubeWarm.emissiveIntensity = enabled ? 1.0 : 0;
-      tubeCool.color.set(enabled ? '#efd0a5' : '#656b70');
+      tubeCool.color.set(enabled ? '#b9d6ce' : '#656b70');
       tubeWarm.color.set(enabled ? '#f3d09c' : '#746e65');
       for (const {lamp, intensity} of lights) lamp.intensity = enabled ? intensity : 0;
       // The little task lamp has its own switch; it remains a pocket of warm light.

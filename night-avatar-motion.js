@@ -17,6 +17,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
   const direction = new T.Vector3();
   const bend = new T.Vector3();
   const hipPosition = new T.Vector3();
+  const shoulderPosition = new T.Vector3();
   const elbowTarget = new T.Vector3();
   const wristTarget = new T.Vector3();
   const forearmDirection = new T.Vector3();
@@ -27,7 +28,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
   const clipValue = new T.Quaternion();
   const neutralRotation = new T.Quaternion();
   const fingerAxis = new T.Vector3();
-  const handBonePattern = /Hand|Thumb|Index|Middle|Ring|Little/;
+  const armBonePattern = /Shoulder|UpperArm|LowerArm|Hand|Thumb|Index|Middle|Ring|Little/;
   const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
   const mix = (a, b, dt, speed = 8) => a + (b - a) * (1 - Math.exp(-dt * speed));
   const smooth = n => n * n * (3 - 2 * n);
@@ -42,18 +43,15 @@ export function makeAvatarMotion(T, {world, patrons}) {
     for (const finger of fingerNames) for (const section of ['Proximal','Intermediate','Distal']) names.push(`${side}${finger}${section}`);
     for (const section of ['Metacarpal','Proximal','Distal']) names.push(`${side}Thumb${section}`);
   }
-  const sourceBoneMap={pelvis:'hips',spine_01:'spine',spine_02:'chest',spine_03:'upperChest',neck_01:'neck',Head:'head'};
-  for(const [side,suffix]of [['left','l'],['right','r']]){
-    for(const [source,target]of [['clavicle','Shoulder'],['upperarm','UpperArm'],['lowerarm','LowerArm'],['hand','Hand'],['thigh','UpperLeg'],['calf','LowerLeg'],['foot','Foot'],['ball','Toes']])sourceBoneMap[`${source}_${suffix}`]=side+target;
-    for(const [source,finger]of [['index','Index'],['middle','Middle'],['ring','Ring'],['pinky','Little']])for(const [index,section]of ['Proximal','Intermediate','Distal'].entries())sourceBoneMap[`${source}_0${index+1}_${suffix}`]=side+finger+section;
-    for(const [index,section]of ['Metacarpal','Proximal','Distal'].entries())sourceBoneMap[`thumb_0${index+1}_${suffix}`]=side+'Thumb'+section;
-  }
+  const sourceBoneMap={pelvis:'hips',spine_01:'spine',spine_02:'chest',spine_03:'upperChest'};
+  const torsoBones=Object.values(sourceBoneMap);
+  const armAngles=['pitch','flex','upperSpread','forearmSpread'];
   function setAnimationSource(gltf) {
     if(!gltf?.scene||!gltf?.animations)return {clips:[],bones:0};
     gltf.scene.updateWorldMatrix(true,true);
     animationClips.clear();
     for(const clip of gltf.animations){
-      if(!['Idle_Loop','Walk_Loop','Idle_Talking_Loop','Sitting_Idle_Loop'].includes(clip.name))continue;
+      if(!['Idle_Loop','Walk_Loop'].includes(clip.name))continue;
       const tracks=new Map();
       for(const track of clip.tracks){
         if(!track.name.endsWith('.quaternion'))continue;
@@ -80,15 +78,11 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const walking=animationClips.get('Walk_Loop');
     if(!idle||!walking)return false;
     const free=['walk','idle','wait','look','talk','yield','doze'].includes(pose);
-    for(const [name,rest]of figure.rest){
-      if(name==='head'||name==='neck'||name.endsWith('Eye'))continue;
-      // Finger rest frames differ substantially between the supplied character rigs.
-      if(handBonePattern.test(name))continue;
-      if(pose!=='walk'&&(name.endsWith('UpperArm')||name.endsWith('LowerArm')))continue;
-      const limb=name.includes('Leg')||name.includes('Foot')||name.includes('Toes');
-      if(limb)continue;
+    // The motion clip was authored on a different arm bind pose. Retarget only its torso.
+    for(const name of torsoBones){
+      const rest=figure.rest.get(name);
       const lower=name==='hips';
-      if(!free&&!lower)continue;
+      if(!rest||(!free&&!lower))continue;
       if(!sampleClip(idle,name,figure.clock+figure.seed,clipIdle))continue;
       clipIdle.slerp(neutralRotation,name==='hips'?.45:.25);
       if(sampleClip(walking,name,figure.gaitPhase*walking.duration,clipWalk))clipIdle.slerp(clipWalk,walk);
@@ -149,7 +143,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
       root.remove(group,cloth);
     }};
   }
-  function attach(id, vrm, root = vrm.scene) {
+  function attach(id, vrm, root = vrm.scene, blinkFace = null) {
     if (!vrm?.humanoid?.getNormalizedBoneNode || !root) throw new Error('A normalized VRM human skeleton is required.');
     detach(id);
     const bones = {}, rest = new Map(),frames = new Map();
@@ -188,7 +182,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
         }
         armRigs.push({side,upper:arm,lower:elbow,hand,a:a.distanceTo(b),b:b.distanceTo(c),upperAxis:elbow.position.clone().normalize(),
           lowerAxis:hand.position.clone().normalize(),restDirection:c.clone().sub(b).normalize().applyQuaternion(invRoot),
-          handRest:invRoot.clone().multiply(hand.getWorldQuaternion(new T.Quaternion())),fingers,wristPose:null});
+          handRest:invRoot.clone().multiply(hand.getWorldQuaternion(new T.Quaternion())),fingers,wristPose:null,angles:null,tableLift:0});
       }
       const upper = bones[`${side}UpperLeg`], lower = bones[`${side}LowerLeg`], foot = bones[`${side}Foot`];
       if (!upper || !lower || !foot) continue;
@@ -203,7 +197,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const styleIndex = profiles.indexOf(id);
     const style = styleIndex < 0 ? actors.size % 9 : styleIndex;
     const seed = style * 1.713 + .47;
-    const figure = {id,vrm,root,actor:root,bones,rest,frames,legs,arms:armRigs,person,style,seed,scale:Math.max(.001,rootScale.y),
+    const figure = {id,vrm,root,actor:root,bones,rest,frames,blinkFace,legs,arms:armRigs,person,style,seed,scale:Math.max(.001,rootScale.y),
       lastX:null,lastZ:null,walk:0,pose:'idle',age:0,clock:0,
       blinkAt:1.3+style*.31,blinkStart:-10,gestureAt:3.5+style*.74,
       gestureStart:-10,gestureDuration:0,gestureKind:style%4,weight:0,weightTarget:0,
@@ -261,13 +255,43 @@ export function makeAvatarMotion(T, {world, patrons}) {
     for (const [name] of figure.rest) {
       if (name.includes('Leg') || name.includes('Foot') || name.includes('Toes')) continue;
       if (name === 'head' || name === 'neck' || name.endsWith('Eye')) continue;
-      if (handBonePattern.test(name)) continue;
+      if (armBonePattern.test(name)) continue;
       const node = figure.bones[name];
       const previous = figure.previousPose.get(name);
       if (previous) node.quaternion.copy(previous.slerp(node.quaternion, alpha));
       else figure.previousPose.set(name, node.quaternion.clone());
     }
     figure.poseInitialized = true;
+  }
+  function placeArms(figure, left, right, pose, dt) {
+    const {root} = figure;
+    root.updateWorldMatrix(true,true);
+    root.getWorldQuaternion(rootRotation);
+    for (const rig of figure.arms) {
+      const isLeft = rig.side === 'left';
+      const side = isLeft ? 1 : -1;
+      const wanted = isLeft ? left : right;
+      if (rig.angles) {
+        for (const angle of armAngles) rig.angles[angle] = mix(rig.angles[angle], wanted[angle], dt, 12);
+      } else rig.angles = {...wanted};
+      const {pitch, flex, upperSpread, forearmSpread} = rig.angles;
+      rig.upper.getWorldPosition(shoulderPosition);
+      direction.set(side * Math.sin(upperSpread), -Math.cos(pitch) * Math.cos(upperSpread),
+        -Math.sin(pitch) * Math.cos(upperSpread)).applyQuaternion(rootRotation);
+      elbowTarget.copy(shoulderPosition).addScaledVector(direction, rig.a);
+      const forearmPitch = pitch - flex;
+      // The shirt is supported by the folding surface, roughly 94 cm off the street floor.
+      const tableWristHeight = .982;
+      const tablePitch = -Math.acos(clamp((elbowTarget.y - tableWristHeight) / rig.b, 0, 1));
+      const lift = pose === 'fold' ? Math.min(0, tablePitch - forearmPitch) : 0;
+      rig.tableLift = mix(rig.tableLift, lift, dt, 19);
+      const raisedPitch = forearmPitch + rig.tableLift;
+      forearmDirection.set(side * Math.sin(forearmSpread), -Math.cos(raisedPitch) * Math.cos(forearmSpread),
+        -Math.sin(raisedPitch) * Math.cos(forearmSpread)).applyQuaternion(rootRotation);
+      wristTarget.copy(elbowTarget).addScaledVector(forearmDirection, rig.b);
+      aimBone(rig.upper, rig.upperAxis, elbowTarget);
+      aimBone(rig.lower, rig.lowerAxis, wristTarget);
+    }
   }
   function relaxHands(figure,pose,handTurn,dt){
     figure.root.updateWorldMatrix(true,true);
@@ -478,36 +502,42 @@ export function makeAvatarMotion(T, {world, patrons}) {
     root.rotation.y+=Math.abs(yawStep)>Math.abs(turn)?turn:yawStep;
     root.position.set(coordinate.x,.085,coordinate.z);
     resetBones(figure);
-    let armL=.025,armR=.015,elbowL=-.12,elbowR=-.14,outL=.065,outR=-.065;
+    const left={pitch:-.025,flex:.115,upperSpread:.093,forearmSpread:.027};
+    const right={pitch:-.018,flex:.135,upperSpread:.101,forearmSpread:.018};
     let lean=0,headPitch=.015,headYaw=clamp(angle(wanted-root.rotation.y)*.75,-.55,.55),handTurn=0;
     const phase=figure.gaitPhase;
     const strideWave=Math.sin(phase*Math.PI*2);
-    const shoulderEase=strideWave*.14+Math.sin(phase*Math.PI*4+.6)*.022;
     if(pose==='walk') {
-      armL=-shoulderEase*walk;armR=shoulderEase*.91*walk;
-      elbowL=-.17-Math.max(0,-strideWave)*.11;elbowR=-.18-Math.max(0,strideWave)*.09;
+      const pace=walk*(.145+(style%4)*.012);
+      left.pitch=-.047-strideWave*pace;right.pitch=-.042+strideWave*pace*.92;
+      left.flex=.13+Math.max(0,strideWave)*.17;right.flex=.145+Math.max(0,-strideWave)*.15;
+      left.upperSpread=.082;right.upperSpread=.086;
       lean=.025*walk;
     } else if(pose==='fold') {
       const f=(age%3.7)/3.7;
       const reach=smooth(clamp(f/.28,0,1))-smooth(clamp((f-.70)/.24,0,1));
       const across=smooth(clamp((f-.27)/.30,0,1))-smooth(clamp((f-.73)/.20,0,1));
-      armL=-.18-reach*.10;armR=-.21-reach*.09;
-      elbowL=-.29-across*.13;elbowR=-.27+across*.08;outL=-.14+across*.15;outR=.12+across*.06;
-      lean=.12;headPitch=.40;handTurn=.14;
+      left.pitch=-.22-reach*.14;right.pitch=-.28-reach*.11;
+      left.flex=.49+across*.11;right.flex=.46+reach*.09;
+      left.forearmSpread=-.20-across*.20;right.forearmSpread=-.24;
+      lean=.10;headPitch=.34;handTurn=.08;
     } else if(pose==='inspect') {
-      const reach=smooth(clamp(age/.55,0,1));
-      armR=-.47*reach;elbowR=-.76*reach;armL=-.07;elbowL=-.22;headPitch=.12;
+      const reach=smooth(clamp(age/.65,0,1));
+      right.pitch=-.06-.31*reach;right.flex=.17+.42*reach;right.forearmSpread=-.13*reach;
+      left.flex=.20;headPitch=.12;
     } else if(pose==='repair') {
-      const turnTool=Math.sin(age*5.1)*.10;
-      armR=-.63;elbowR=-.95;armL=-.35;elbowL=-.78;headPitch=.26;lean=.095;handTurn=turnTool;
+      const adjust=Math.sin(age*3.2);
+      right.pitch=-.39;right.flex=.66+adjust*.07;right.forearmSpread=-.14;
+      left.pitch=-.18;left.flex=.44;left.forearmSpread=-.17;
+      headPitch=.23;lean=.07;handTurn=adjust*.07;
     } else if(pose==='phone') {
-      armR=-.25;elbowR=-1.21;outR=.02;armL=-.09;elbowL=-.35;headPitch=.36;
+      right.pitch=-.16;right.flex=1.02;right.forearmSpread=-.24;left.flex=.26;headPitch=.31;
     } else if(pose==='read') {
-      armL=-.28;armR=-.27;elbowL=-1.06;elbowR=-1.04;outL=-.12;outR=.12;headPitch=.25;
+      left.pitch=-.19;right.pitch=-.22;left.flex=.92;right.flex=.92;left.forearmSpread=-.25;right.forearmSpread=-.23;headPitch=.26;
     } else if(pose==='doze') {
-      headPitch=.24;headYaw=.08;lean=.03;elbowL=-.43;elbowR=-.40;
+      headPitch=.24;headYaw=.08;lean=.03;left.flex=.23;right.flex=.19;
     } else if(pose==='yield') {
-      elbowR=-.32;elbowL=-.24;headYaw=clamp(turn*.7,-.36,.36);
+      right.flex=.25;left.flex=.20;headYaw=clamp(turn*.7,-.36,.36);
     } else if(pose==='talk') {
       const visitor=globalThis.laundryVisitor;
       if(visitor){
@@ -519,7 +549,9 @@ export function makeAvatarMotion(T, {world, patrons}) {
       }
       const sentence=age%6.1;
       const gesture=Math.sin(clamp(sentence/2.2,0,1)*Math.PI)*(sentence<2.2?1:0);
-      armR=-.06-gesture*.09;elbowR=-.22-gesture*.25;handTurn=gesture*.12;
+      const speakingHand=style%3===0 ? left : right;
+      speakingHand.pitch=-.06-gesture*.08;
+      speakingHand.flex=.18+gesture*.21;
       headPitch+=gesture*.025;
     }
     // A glance or weight change occurs once in a while, with long quiet intervals.
@@ -533,8 +565,8 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const gesture=progress>0&&progress<1?Math.sin(progress*Math.PI)**2:0;
     if(['idle','wait','look','yield'].includes(pose)) {
       if(figure.gestureKind===0)headYaw+=gesture*(style%2?.19:-.19);
-      if(figure.gestureKind===1){headPitch+=gesture*.12;elbowL-=gesture*.14;}
-      if(figure.gestureKind===3){elbowR-=gesture*.16;armR-=gesture*.035;}
+      if(figure.gestureKind===1){headPitch+=gesture*.09;left.flex+=gesture*.12;}
+      if(figure.gestureKind===3){right.flex+=gesture*.11;right.pitch-=gesture*.034;}
     }
     figure.weight=mix(figure.weight,walk>.2?0:figure.weightTarget,dt,2.4);
     const hipParentScale=bones.hips.parent.getWorldScale(rootScale).y||1;
@@ -552,22 +584,10 @@ export function makeAvatarMotion(T, {world, patrons}) {
       rotate(figure,'leftEye',clamp(figure.headPitch*.33,-.12,.12),figure.headYaw*.20,0);
       rotate(figure,'rightEye',clamp(figure.headPitch*.33,-.12,.12),figure.headYaw*.20,0);
     }
-    root.updateWorldMatrix(true,true);
-    root.getWorldQuaternion(rootRotation);
-    for(const rig of figure.arms) {
-      const side=rig.side;
-      const arm=side==='left'?armL:armR,elbow=side==='left'?elbowL:elbowR,out=side==='left'?outL:outR;
-      rig.upper.getWorldPosition(hipPosition);
-      direction.set(Math.sin(out),-Math.cos(arm)*Math.cos(out),-Math.sin(arm)*Math.cos(out)).normalize().applyQuaternion(rootRotation);
-      elbowTarget.copy(hipPosition).addScaledVector(direction,rig.a);
-      forearmDirection.set(Math.sin(out),-Math.cos(arm+elbow)*Math.cos(out),-Math.sin(arm+elbow)*Math.cos(out)).normalize();
-      wristTarget.copy(elbowTarget).addScaledVector(direction.copy(forearmDirection).applyQuaternion(rootRotation),rig.b);
-      aimBone(rig.upper,rig.upperAxis,elbowTarget);
-      aimBone(rig.lower,rig.lowerAxis,wristTarget);
-    }
     authoredPose(figure,pose,walk);
     smoothBodyPose(figure,dt);
     solveNaturalFeet(figure,dt);
+    placeArms(figure,left,right,pose,dt);
     relaxHands(figure,pose,handTurn,dt);
     root.updateWorldMatrix(true,true);
     const phone=figure.phone.group;
@@ -583,7 +603,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
       targetRotation.setFromAxisAngle(axisX,-2.20);
       phone.quaternion.copy(targetRotation);
     }
-    const cloth=figure.phone.cloth;cloth.visible=pose==='fold';
+    const cloth=figure.phone.cloth;cloth.visible=pose==='fold'&&figure.age>.20;
     if(cloth.visible&&bones.leftHand&&bones.rightHand){
       bones.leftHand.getWorldPosition(point);bones.rightHand.getWorldPosition(direction);
       point.add(direction).multiplyScalar(.5);point.y-=.025;
@@ -595,7 +615,8 @@ export function makeAvatarMotion(T, {world, patrons}) {
     }
     const blinkAge=t-figure.blinkStart;
     const blink=pose==='doze'?.86:blinkAge>=0&&blinkAge<.16?Math.sin(blinkAge/.16*Math.PI):0;
-    setExpression(figure.vrm,'blink',blink);
+    if(figure.blinkFace)figure.blinkFace(blink);
+    else setExpression(figure.vrm,'blink',blink);
     setExpression(figure.vrm,'relaxed',pose==='doze'?.20:.08);
     setExpression(figure.vrm,'happy',pose==='talk'?.10:.025);
     setExpression(figure.vrm,'aa',pose==='talk'&&age<2.7?.035+Math.sin(age*13)**2*.06:0);

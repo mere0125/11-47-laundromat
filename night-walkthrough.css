@@ -115,6 +115,13 @@ body.in-walkthrough { overflow: hidden; }
 }
 .lens-foot h1 span { margin-right: .09em; font-style: italic; color: #eff4fc; }
 .lens-foot p { margin: 12px 0 0; max-width: 38ch; color: #e0e7ef; text-shadow: 0 2px 7px #000; }
+.lens-foot .street-location {
+  margin: 0 0 .7rem;
+  color: #d5e3e5;
+  font-size: .83rem;
+  letter-spacing: .04em;
+}
+.street-location span { margin-inline-start: .58em; color: #a7c4c7; }
 .lens-foot h2 { font-size: clamp(38px,4.25vw,65px); }
 .lens-foot #night-viewpoint {
   margin: 0 0 7px;

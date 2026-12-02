@@ -1,7 +1,7 @@
 // The shell follows the simulation's floor, with a real opening at the entrance.
 export function buildStreet(THREE, parent) {
   const group = new THREE.Group();
-  group.name = 'Rainy laundromat street';
+  group.name = 'Kōenji side street';
   parent.add(group);
   const shell = new THREE.Group();
   const roof = new THREE.Group();
@@ -343,8 +343,10 @@ export function buildStreet(THREE, parent) {
     ctx.fillStyle='#30575c';
     ctx.fillRect(0,9,284,h-18);
     ctx.fillStyle='#c7e3d5';
-    ctx.font='700 38px "Yu Mincho",serif';
-    ctx.fillText('雨宿り',146,h/2+2);
+    ctx.font='700 35px "Yu Mincho",serif';
+    ctx.fillText('雨宿り',146,37);
+    ctx.font='600 18px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText('高円寺',146,68);
     for (let i = 0; i < 640; i++) {
       ctx.fillStyle = i % 2 ? '#7c66620b' : '#fff2ca15';
       ctx.fillRect(random() * w, random() * h, 2 + random() * 12, 1 + random() * 2);
@@ -446,6 +448,19 @@ export function buildStreet(THREE, parent) {
     ctx.font = '600 21px sans-serif';
     ctx.fillText('OPEN 24 HOURS', w / 2, 108);
   }).renderOrder = 6;
+  sign(shell, .93, .34, [-7.54, 2.02, 5.83], [312, 114], (ctx, w, h) => {
+    ctx.fillStyle = '#364950';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#909c8d';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = '#e0dbbc';
+    ctx.textAlign = 'center';
+    ctx.font = '700 38px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText('杉並区 高円寺北', w / 2, 54);
+    ctx.font = '600 19px sans-serif';
+    ctx.fillText('KOENJI-KITA', w / 2, 85);
+  }, 0, true);
 
   // A utility entry, vents and exposed services give the side and rear walls depth.
   const darkPanel = material('#272d3a', .47, .36);
@@ -495,6 +510,25 @@ export function buildStreet(THREE, parent) {
   const neighboringWall = material('#3c414f', .85);
   const shutter = material('#333746', .58, .30);
   const roadMark = material('#847c77', .77);
+  // The elevated rail corridor is a distant landmark, outside the walkable shop.
+  const viaduct = new THREE.Group();
+  viaduct.name = 'Chūō Line viaduct';
+  group.add(viaduct);
+  boxes(viaduct, [
+    {dimensions: [74, .72, 5.8], position: [0, 6.77, -20.45]},
+    ...[-32, -16, 0, 16, 32].map(x => ({dimensions: [1.64, 6.55, 3.6], position: [x, 3.28, -20.45]}))
+  ], neighboringWall);
+  boxes(viaduct, [
+    {dimensions: [74, .42, .18], position: [0, 7.23, -17.63]},
+    {dimensions: [74, .07, .12], position: [0, 7.79, -17.63]},
+    ...Array.from({length: 37}, (_, i) => ({
+      dimensions: [.075, .54, .12], position: [-36 + i * 2, 7.56, -17.63]
+    }))
+  ], shutter);
+  const corridorMarker = new THREE.MeshBasicMaterial({color: '#936d53', fog: true});
+  boxes(viaduct, [-24, -8, 8, 24].map(x => ({
+    dimensions: [.43, .088, .038], position: [x, 7.29, -17.52]
+  })), corridorMarker);
   for (const [x, width, height, setback] of [[-29.2, 10.5, 8.05, 3.4], [29.1, 10.4, 6.66, 1.65], [40.2, 9.8, 9.2, 2.8], [-40.3, 9.5, 7.3, 2]]) {
     box(group, [width, height, 8.3], [x, height / 2, setback - 4.15], neighboringWall);
     box(group, [width + .12, .16, 8.45], [x, height, setback - 4.15], steel);

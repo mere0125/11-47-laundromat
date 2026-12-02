@@ -584,13 +584,36 @@ function refreshGuestViews(){
   updateComparison(true);
   updateNotebook(true);
 }
+const MAX_OCCUPANTS=18;
+const lateVisitors=[
+  {avatarId:'courier',name:'Bike courier',coat:'#52766c',hair:'#473838',prop:'bag'},
+  {avatarId:'nightshift',name:'Late technician',coat:'#625f82',hair:'#4b342d',prop:'phone'},
+  {avatarId:'vendor',name:'Stallholder',coat:'#807057',hair:'#423a34',prop:'bag'},
+  {avatarId:'hoodie',name:'Last-train rider',coat:'#727b80',hair:'#4b423b',prop:'phone'},
+  {avatarId:'dj',name:'Club DJ',coat:'#9b718f',hair:'#41363d',prop:'bag'},
+  {avatarId:'nurse',name:'Clinic nurse',coat:'#92a0a9',hair:'#503e31',prop:'bag'},
+  {avatarId:'mechanic',name:'Bike mechanic',coat:'#575a54',hair:'#332c27',prop:'bag'},
+  {avatarId:'tailor',name:'Alterations tailor',coat:'#77826b',hair:'#49403e',prop:'book'},
+  {avatarId:'photographer',name:'Street photographer',coat:'#71697e',hair:'#36353a',prop:'phone'}
+];
+function lateVisitor(number){
+  const active=new Set(occupants.map(person=>person.avatarId));
+  const index=(number-1)%lateVisitors.length;
+  for(let offset=0;offset<lateVisitors.length;offset++){
+    const candidate=lateVisitors[(index+offset)%lateVisitors.length];
+    if(!active.has(candidate.avatarId))return candidate;
+  }
+  return null;
+}
 function admitShiftGuest(number,lingerMs){
-  if(occupants.length>=18)return false;
+  if(occupants.length>=MAX_OCCUPANTS)return false;
   const visitor=globalThis.laundryVisitor;
   const threshold=[{x:511,y:469},{x:483,y:466},{x:538,y:465},{x:508,y:447}];
   const point=threshold.find(p=>!pointBlocked(p)&&occupants.every(other=>distance(other,p)>35)&&(!visitor?.active||distance(visitor,p)>30));
   if(!point)return false;
-  addGuestAt(point,`shift-guest-${number}`,`rain check ${number}`,originalPeople[[4,7,5,8][(number-1)%4]],{shiftGuest:true,lingerMs});
+  const profile=lateVisitor(number);
+  if(!profile)return false;
+  addGuestAt(point,`shift-guest-${number}`,profile.name,originalPeople[[4,7,5,8][(number-1)%4]],{...profile,shiftGuest:true,lingerMs});
   refreshGuestViews();
   return true;
 }
@@ -608,15 +631,18 @@ function removeDepartedShiftGuests(){
   return departed;
 }
 function addLateCrowd(){
-  if(occupants.length>=18){note('the room is at its 18-person workshop limit');return;}
+  if(occupants.length>=MAX_OCCUPANTS){note('the room is at its 18-person workshop limit');return;}
   const candidates=[];
   for(let y=60;y<480;y+=47)for(let x=60;x<850;x+=47)if(!pointBlocked({x,y}))candidates.push({x,y,rank:(x*17+y*31)%113});
   candidates.sort((a,b)=>a.rank-b.rank);let added=0;
   for(const p of candidates){
-    if(added===9)break;if(occupants.some(other=>distance(other,p)<47))continue;
+    if(occupants.length>=MAX_OCCUPANTS)break;
+    if(occupants.some(other=>distance(other,p)<47))continue;
     let index=occupants.length;
     while(minds.has(`arrival-${index}`))index++;
-    addGuestAt(p,`arrival-${index}`,`late arrival ${added+1}`,originalPeople[(added+4)%originalPeople.length]);
+    const profile=lateVisitor(added+1);
+    if(!profile)break;
+    addGuestAt(p,`arrival-${index}`,profile.name,originalPeople[(added+4)%originalPeople.length],profile);
     added++;
   }
   refreshGuestViews();
