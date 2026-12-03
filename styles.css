@@ -303,6 +303,10 @@ body.lights-off .shop-window {filter:none;}
 .focus-person strong { color: #f5dec2; font: 400 21px Georgia, serif; }
 #focus-decision { margin: 0; color: #e4c4d6; font: italic 15px/1.4 Georgia, serif; }
 #focus-destination { margin: 0; color: #f6cd99; font: 500 13px var(--print); }
+.focus-location { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font: 12px/1.4 var(--print); }
+.focus-location div { display: flex; flex-wrap: wrap; gap: 3px 8px; }
+.focus-location dt { color: #b5a0bb; }
+.focus-location dd { margin: 0; color: #f5dec2; font-variant-numeric: tabular-nums; }
 .shop-window .people-board {
   position: relative;
   inset: auto;

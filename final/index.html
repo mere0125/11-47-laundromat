@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161d28">
+  <title>11:47 Laundromat — Final project</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui,sans-serif; background: #161d28; color: #f3e9d9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1100px, calc(100% - 40px)); margin: clamp(24px,7vw,95px) auto; }
+    header { max-width: 760px; padding-bottom: 36px; border-bottom: 1px solid #58636f; }
+    a { color: #f3c6ab; text-underline-offset: .2em; }
+    a:focus-visible { outline: 2px solid #f3c6ab; outline-offset: 5px; }
+    h1, h2 { font-family: Georgia,serif; font-weight: normal; line-height: 1.06; }
+    h1 { font-size: clamp(2.8rem,8vw,6.7rem); letter-spacing: -.06em; margin: .22em 0 .15em; }
+    h2 { font-size: clamp(1.55rem,4vw,2.5rem); margin: 0 0 .55em; }
+    p { line-height: 1.55; color: #c9d1d6; margin: .7em 0; }
+    nav { display: flex; flex-wrap: wrap; gap: 12px 26px; margin: 24px 0 0; }
+    .films { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 25px; margin-top: 40px; }
+    video { background: #10151e; display: block; width: 100%; aspect-ratio: 16/9; }
+    .capture-note { margin-top: 36px; color: #acb8c4; font-size: .92rem; }
+    @media (max-width: 720px) { .films { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p>Mere Cui — Spatial AI, Columbia GSAPP, Fall 2026</p>
+      <h1>11:47 Laundromat</h1>
+      <p>One rainy shift in a fictional Kōenji laundromat. The closing attendant leaves a sketch of the room for tomorrow.</p>
+      <nav aria-label="Project materials">
+        <a href="../">Open the simulation</a>
+        <a href="11-47-laundromat-final.pptx" download>Download the final slides</a>
+        <a href="https://github.com/mere0125/11-47-laundromat/blob/main/SEMANTIC-MODEL.md">Read the semantic model</a>
+      </nav>
+    </header>
+    <div class="films">
+      <section aria-labelledby="manual">
+        <h2 id="manual">Instruction manual</h2>
+        <video controls playsinline preload="metadata" poster="room-menu.jpg" src="instruction-manual.mp4" aria-label="Instruction manual for opening and running a layout experiment"></video>
+        <p>Enter the shop, open Tomorrow’s floor, generate two variations, and keep a plan for the next round.</p>
+        <a href="instruction-manual.mp4" download>Download instruction video</a>
+      </section>
+      <section aria-labelledby="design-demo">
+        <h2 id="design-demo">Design demonstration</h2>
+        <video controls playsinline preload="metadata" poster="layout-replay.jpg" src="design-demo.mp4" aria-label="Design demonstration showing the baseline and four generated layouts"></video>
+        <p>Five tested layouts under one rain record, with synchronized routes, traffic, and shift results.</p>
+        <a href="design-demo.mp4" download>Download demo video</a>
+      </section>
+    </div>
+    <p class="capture-note">The videos were recorded before the display scale for distance walked changed from 1.80 to 1.71 cm per plan unit. The layouts, completion counts, times, and yielding are the same.</p>
+  </main>
+</body>
+</html>

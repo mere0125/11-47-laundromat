@@ -365,8 +365,7 @@ function groundRelations() {
     labelAt("AMONG",{...center,z:4},colors.violet,10,"center");
   });
   placement.adjacent.forEach(item=>{
-    const edge={x:clamp(item.occupant.x,item.machine.x,item.machine.x+item.machine.w),y:clamp(item.occupant.y,item.machine.y,item.machine.y+item.machine.h)};
-    wire([item.occupant,edge],colors.green,2);
+    wire([item.occupant,item.edge],colors.green,2);
     labelAt("ADJACENT",{x:item.occupant.x,y:item.occupant.y+20,z:2},colors.green,9,"center");
   });
   proximity.body.forEach(item=>{

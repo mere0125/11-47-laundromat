@@ -79,7 +79,7 @@
     <details class="studio-method">
       <summary>How the comparison works</summary>
       <p>Both rooms start with the same eight customers, one attendant, the same starting positions and the same machine fault. Each run lasts four minutes in the simulation. Each person navigates with their own incomplete map.</p>
-      <p>The rain readings are measured outside. Inside the model, each millimeter in the hourly record reduces speed on exposed wet tiles by 3.5%, up to 42%. A mat inside that patch restores normal speed. These indoor speed changes are assumptions for the experiment.</p>
+      <p>NOAA measured these historical totals in Central Park. Both plans use the same selected record. In this fictional shop, each millimeter in the hourly record reduces speed on exposed wet tiles by 3.5%, up to 42%. A mat inside that patch restores normal speed. These indoor speed changes are assumptions for the experiment.</p>
       <p>Foot traffic counts different people who have crossed each tile so far. Mean finish time includes customers who finished all four steps. The inspected count and finish time are reported separately for the attendant.</p>
     </details>`;
   document.body.append(studio);
@@ -141,7 +141,7 @@
     const chosen = record();
     const slowdown = Math.round(100 * (1 - engine.wetSpeed(chosen.precipitationMm)));
     get('rain-reading').textContent = slowdown
-      ? `${chosen.precipitationMm.toFixed(1)} mm in one hour. About ${slowdown}% slower on wet tiles.`
+      ? `${chosen.precipitationMm.toFixed(1)} mm in one hour. Model speed drops ${slowdown}% on wet tiles.`
       : '0 mm in one hour. No slowdown at the entrance.';
     const source = get('weather-source');
     const link = document.createElement('a');
@@ -153,7 +153,7 @@
       month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',
       timeZone:'America/New_York',timeZoneName:'short'
     }).format(new Date(chosen.utc));
-    source.replaceChildren(`${weather.station}, hour ending ${date}. `, link);
+    source.replaceChildren(`Trial input from ${weather.station}, hour ending ${date}. `, link);
   }
 
   function clearRuns() {
@@ -255,6 +255,7 @@
     for (const [i,panel] of panels.entries()) {
       const r = runs[i].result;
       panel.details.replaceChildren();
+      detail(panel,'End-of-shift summary','4:00');
       detail(panel,'Mean finish time',formatTime(r.customerMeanSeconds));
       detail(panel,'Attendant finish',formatTime(r.attendantSeconds));
       detail(panel,'Faults repaired',String(r.repairs));

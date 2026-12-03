@@ -1,5 +1,7 @@
 # 11:47 Laundromat
 
+[Final project materials](https://mere0125.github.io/11-47-laundromat/final/) · [Semantic model](SEMANTIC-MODEL.md)
+
 An interactive spatial-agent study by Mere Cui for Spatial AI.
 
 Nine people share a late-night laundromat on a fictional side street in Kōenji, a real neighborhood in Tokyo’s Suginami ward. The Chūō Line and the neighborhood’s record shops, music venues, and secondhand clothing shops inform the setting. Occupants have live locations, the floor can be queried, and the room compares two distinct spatial metrics. [Suginami’s Kōenji guide](https://experience-suginami.tokyo/koenji/)
@@ -14,16 +16,16 @@ The default pair is deliberately far by isovist but close by attention: machines
 ## Proximity rules
 
 - If two people are less than 1.2 meters apart, the room asks for personal space.
-- If someone is within 0.8 meters of an active drum, its door is blocked.
+- If someone is within 0.8 meters of the exposed front of a running machine, its door is blocked.
 - If someone leaves less than 0.9 meters at the entrance, the exit is marked as blocked.
-- If two attention distributions are less than 30 transport steps apart and share one dominant focus, their attention is marked as too close.
+- If two attention distributions are less than 30 plan units apart and share one dominant focus, their attention is marked as too close.
 
-The drawing uses an approximate scale of 1.8 centimeters per plan unit. Dragging a person recalculates the physical clearances in real time.
+The modeled floor uses an average of approximately 1.71 centimeters per plan unit, derived from its 15.2 m by 9 m dimensions. The selected person’s location is shown from the room’s northwest corner and from their own starting point. Dragging a person recalculates the physical clearances in real time.
 
 ## Position and movement
 
 - **Between** appears when a person occupies the open aisle separating the two folding tables.
-- **Adjacent** appears when a person is within 28 plan units of a washer or dryer edge with no occupiable gap between them.
+- **Adjacent** appears when a person is within 28 plan units of the aisle-facing machine front, including door hardware, with no intervening fixture.
 - **Among** appears when at least three people form a cluster whose largest pairwise separation is below 118 plan units.
 - **Toward** and **away** compare the start and end distance to the closest reference object at the beginning of a drag.
 - **Past** appears when the drag path enters and leaves the near field of a washer, dryer, or folding table.

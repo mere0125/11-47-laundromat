@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>11:47 Laundromat</title>
     <meta name="description" content="A playable night shift in Kōenji, Tokyo. Find the last load, then see how the laundromat changes with the weather." />
-    <link rel="stylesheet" href="styles.css?v=20261114-night" />
+    <link rel="stylesheet" href="styles.css?v=20261203-final" />
     <link rel="stylesheet" href="opening.css?v=20261114-night" />
     <link rel="stylesheet" href="night-story.css?v=20261114-night" />
-    <link rel="stylesheet" href="layout-studio.css?v=20261114-night" />
+    <link rel="stylesheet" href="layout-studio.css?v=20261203-final" />
     <link rel="stylesheet" href="night-walkthrough.css?v=20261202-koenji" />
   </head>
   <body>
@@ -171,6 +171,10 @@
           </div>
           <p id="focus-decision">I know my starting point. Looking around.</p>
           <p id="focus-destination" hidden></p>
+          <dl class="focus-location" aria-label="Selected person's location">
+            <div><dt>From room’s northwest corner</dt><dd id="focus-position-fixed">—</dd></div>
+            <div><dt>From my starting point</dt><dd id="focus-position-home">—</dd></div>
+          </dl>
         </div>
 
         <aside class="people-board">
@@ -256,8 +260,8 @@
             <summary>how the distances work</summary>
             <p>Visible distance compares the cells each viewpoint can see after washers, dryers and furniture block the rays.</p>
             <p>Attention distance measures the effort needed to move one attention pattern onto another across the room.</p>
-            <p>The attention patterns are written for this simulation. They are not eye tracking.</p>
-            <p>Proximity rules use body distance, machine clearance, exit clearance and shared attention. The plan uses an approximate scale of 1.8 centimeters per drawing unit.</p>
+            <p>The five attention weights are authored for each character or computed from a place’s proximity to those same five landmarks.</p>
+            <p>Proximity rules use body distance, machine clearance, exit clearance and shared attention. The modeled floor uses about 1.71 centimeters per drawing unit. Machine clearance runs to the front face, including door hardware.</p>
             <p>Position recognizes between, adjacent and among. Movement uses start and end distances for toward and away, and the whole recorded path for past. Click an open tile to walk around furniture.</p>
             <p>The room is a stylized cutaway. Sight is computed on its ground plane with solid furniture footprints. It does not model over-the-table vision or human cognition.</p>
             <p>Eight customers seek a washer, a dryer and a folding table. The attendant inspects machines and repairs faults. Each person has an individual map, a limited forward field of view, remembered landmarks, and a goal. Plans use their private maps, not the full scene.</p>
@@ -273,8 +277,8 @@
         <p>night keeps moving even when the laundry does not</p>
       </footer>
     </main>
-    <script src="app.js?v=20261203-walk-safe"></script>
-    <script src="scene.js?v=20261114-final1"></script>
+    <script src="app.js?v=20261203-final"></script>
+    <script src="scene.js?v=20261203-final"></script>
     <script src="agents.js?v=20261203-walk-safe"></script>
     <script src="memory-view.js?v=20261112-memory"></script>
     <script src="opening.js?v=20261114-final1"></script>
@@ -282,7 +286,7 @@
     <script src="layout-experiment.js?v=20261203-walk-safe"></script>
     <script src="weather-data.js?v=1"></script>
     <script src="layout-drawing.js?v=20261114-final1"></script>
-    <script src="layout-studio.js?v=20261114-night"></script>
+    <script src="layout-studio.js?v=20261203-final"></script>
     <script src="night-story.js?v=1"></script>
     <script src="laundry-model.js?v=20261202-koenji"></script>
     <script type="module" src="night-walkthrough.js?v=20261203-walk-safe"></script>

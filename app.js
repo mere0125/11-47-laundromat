@@ -65,9 +65,10 @@ let neonOn = true;
 let doorOpen = true;
 let coins = 0;
 const activeMachines = new Set([1, 4, 9, 12]);
-const METERS_PER_UNIT = .018;
+const METERS_PER_UNIT = (ROOM_SCALE.x + ROOM_SCALE.z) / 2;
 const PERSONAL_SPACE_METERS = 1.2;
 const MACHINE_CLEARANCE_METERS = .8;
+const MACHINE_ADJACENCY_UNITS = 28;
 const EXIT_CLEARANCE_METERS = .9;
 let proximity = { body: [], machine: [], attention: [], exit: [] };
 let draggedOccupant = null;
@@ -257,6 +258,15 @@ function dominantAttention(occupant) {
   return { index: occupant.attention.indexOf(weight), weight };
 }
 function machineCenter(rect) { return { x: rect.x + rect.w * .5, y: rect.y + rect.h * .5 }; }
+function cabinetApproach(occupant, machine, limit) {
+  const hull = fixtureCollisionRect(machine);
+  const front = machine.kind === "washer" ? hull.x + hull.w : hull.x;
+  if (machine.kind === "washer" ? occupant.x < front : occupant.x > front) return null;
+  const edge = { x: front, y: clamp(occupant.y, hull.y, hull.y + hull.h) };
+  const gap = distance(occupant, edge);
+  if (gap >= limit || obstacles.some(rect => rect !== machine && lineIntersectsRect(occupant, edge, fixtureCollisionRect(rect)))) return null;
+  return { edge, gap };
+}
 function computeProximity() {
   const pairs = occupantPairs();
   proximity.body = pairs.map(([a, b]) => ({ a, b, meters: distance(a, b) * METERS_PER_UNIT })).filter(item => item.meters < PERSONAL_SPACE_METERS);
@@ -272,8 +282,8 @@ function computeProximity() {
   obstacles.forEach((machine, index) => {
     if (!activeMachines.has(index) || (machine.kind !== "washer" && machine.kind !== "dryer")) return;
     occupants.forEach(occupant => {
-      const meters = distance(occupant, machineCenter(machine)) * METERS_PER_UNIT;
-      if (meters < MACHINE_CLEARANCE_METERS) proximity.machine.push({ occupant, machine, index, meters });
+      const approach = cabinetApproach(occupant, machine, MACHINE_CLEARANCE_METERS / METERS_PER_UNIT);
+      if (approach) proximity.machine.push({ occupant, machine, index, meters: approach.gap * METERS_PER_UNIT });
     });
   });
   const door = attractors.find(item => item.id === "door");
@@ -290,11 +300,16 @@ function computePlacement() {
   const left = Math.max(upper.x, lower.x), right = Math.min(upper.x + upper.w, lower.x + lower.w);
   placement.between = occupants.filter(item => item.x > left && item.x < right && item.y > upper.y + upper.h && item.y < lower.y);
 
-  const machines = obstacles.map((item, index) => ({ item, index })).filter(({ item }) => item.kind === "washer" || item.kind === "dryer");
-  placement.adjacent = occupants.map(occupant => {
-    const nearest = machines.map(machine => ({ ...machine, gap: pointRectDistance(occupant, machine.item) })).sort((a, b) => a.gap - b.gap)[0];
-    return { occupant, machine: nearest.item, index: nearest.index, gap: nearest.gap };
-  }).filter(item => item.gap > 0 && item.gap < 28);
+  placement.adjacent = [];
+  for (const occupant of occupants) {
+    let nearest = null;
+    for (const [index, machine] of obstacles.entries()) {
+      if (machine.kind !== "washer" && machine.kind !== "dryer") continue;
+      const approach = cabinetApproach(occupant, machine, nearest?.gap ?? MACHINE_ADJACENCY_UNITS);
+      if (approach) nearest = { occupant, machine, index, ...approach };
+    }
+    if (nearest) placement.adjacent.push(nearest);
+  }
 
   placement.among = [];
   for (let i = 0; i < occupants.length - 2; i++) {
@@ -348,6 +363,22 @@ function referent(value) {
   }
   const source = zones.find(item => item.id === id) || attractors.find(item => item.id === id);
   return source ? { type: "location", id, name: source.name, source, x: source.x, y: source.y } : null;
+}
+function updateFocusLocation() {
+  const selected = referent(document.querySelector("#select-a").value);
+  const person = selected?.type === "occupant" ? selected.source : occupants[0];
+  if (!person) return;
+  const axisText = (units, positive, negative) => {
+    const meters = units * METERS_PER_UNIT;
+    return Math.abs(meters) < .05 ? "0 m" : `${Math.abs(meters).toFixed(1)} m ${meters < 0 ? negative : positive}`;
+  };
+  const display = (id, x, y) => {
+    const text = `${axisText(x, "east", "west")}, ${axisText(y, "south", "north")}`;
+    const node = document.querySelector(id);
+    if (node.textContent !== text) node.textContent = text;
+  };
+  display("#focus-position-fixed", person.x, person.y);
+  display("#focus-position-home", person.x - person.homeX, person.y - person.homeY);
 }
 function optionMarkup() {
   return `<optgroup label="occupants">${occupants.map(item => `<option value="occupant:${item.id}">${item.name}</option>`).join("")}</optgroup>` +
@@ -533,7 +564,7 @@ function drawPlacement() {
     placement.between.forEach(occupant => { const p = screen(occupant); ctx.fillStyle = colors.yellow; ctx.font = "700 7px Avenir Next Condensed, Arial"; ctx.fillText("BETWEEN", p.x - 20, p.y + 25); }); ctx.restore();
   }
   placement.adjacent.forEach(item => {
-    const person = screen(item.occupant), edge = screen({ x: clamp(item.occupant.x, item.machine.x, item.machine.x + item.machine.w), y: clamp(item.occupant.y, item.machine.y, item.machine.y + item.machine.h) });
+    const person = screen(item.occupant), edge = screen(item.edge);
     ctx.save(); ctx.strokeStyle = colors.green; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(person.x, person.y); ctx.lineTo(edge.x, edge.y); ctx.stroke();
     ctx.fillStyle = colors.green; ctx.font = "700 7px Avenir Next Condensed, Arial"; ctx.fillText("ADJACENT", person.x + 8, person.y + 18); ctx.restore();
   });
@@ -579,14 +610,15 @@ function updateComparison(force = false) {
   document.querySelector("#isovist-value").textContent = `${Math.round(isovistPercent)}%`;
   document.querySelector("#isovist-detail").textContent = `${different} of ${union} visible tiles differ`;
   document.querySelector("#isovist-bar").style.width = `${clamp(isovistPercent, 0, 100)}%`;
-  document.querySelector("#attention-value").textContent = `${Math.round(attentionCost)} steps`;
-  document.querySelector("#attention-detail").textContent = `${Math.round(attentionPercent)}% of floor-scale maximum`;
+  document.querySelector("#attention-value").textContent = String(Math.round(attentionCost));
+  document.querySelector("#attention-detail").textContent = `Plan units. ${Math.round(attentionPercent)}% of maximum attractor separation.`;
   document.querySelector("#attention-bar").style.width = `${clamp(attentionPercent, 0, 100)}%`;
   document.querySelector("#distribution-strips").innerHTML = `<div class="dist-row"><b>A</b><span>${distributionStrip(attentionA)}</span></div><div class="dist-row"><b>B</b><span>${distributionStrip(attentionB)}</span></div>`;
   const sight = classification(isovistPercent), attention = classification(attentionPercent);
   const contrast = sight === "far" && attention === "close";
+  const bothWatchClock = [attentionA, attentionB].every(weights => weights[0] === Math.max(...weights));
   document.querySelector("#reading").innerHTML = contrast
-    ? `<b>Far by sight, close by attention.</b> The machines divide their views; the same clock occupies both waits.`
+    ? `<b>Far by sight, close by attention.</b> ${bothWatchClock ? "The wall clock holds the biggest share of both profiles." : "Their visible areas differ, and their attention weights are similar."}`
     : `They are <b>${sight}</b> in visible space and <b>${attention}</b> in attention space.`;
   updateProximityUI(); updateRelationUI();
 }
@@ -604,16 +636,16 @@ function updateProximityUI() {
   }
   if (proximity.machine.length) signals.push(`<div class="proximity-signal hot"><span>MACHINE CLEARANCE</span><b>${proximity.machine[0].meters.toFixed(1)} m</b></div>`);
   if (proximity.exit.length) signals.push(`<div class="proximity-signal hot"><span>EXIT CLEARANCE</span><b>${proximity.exit[0].meters.toFixed(1)} m</b></div>`);
-  if (proximity.attention.length) signals.push(`<div class="proximity-signal mind"><span>ATTENTION DISTANCE</span><b>${Math.round(proximity.attention[0].cost)} STEPS</b></div>`);
+  if (proximity.attention.length) signals.push(`<div class="proximity-signal mind"><span>ATTENTION DISTANCE</span><b>${Math.round(proximity.attention[0].cost)} PLAN UNITS</b></div>`);
   document.querySelector("#proximity-signals").innerHTML = signals.length ? signals.join("") : `<div class="proximity-signal"><span>ROOM BREATHING</span><b>OK</b></div>`;
 
   let rule = `<span>IF</span> every clearance is safe <b>THEN</b> keep the room moving <i>ELSE</i> slow the night down`;
   if (proximity.attention.length) {
     const item = proximity.attention[0];
-    rule = `<span>IF</span> attention distance is under 30 steps and both focus ${item.attractor.short} <b>THEN</b> mark their attention too close <i>ELSE</i> keep the wait private`;
+    rule = `<span>IF</span> attention distance is under 30 plan units and both focus ${item.attractor.short} <b>THEN</b> mark their attention too close <i>ELSE</i> keep the wait private`;
   }
   if (proximity.exit.length) rule = `<span>IF</span> someone leaves less than 0.9 m at the door <b>THEN</b> mark the exit blocked <i>ELSE</i> keep the route open`;
-  if (proximity.machine.length) rule = `<span>IF</span> someone is within 0.8 m of an active drum <b>THEN</b> block its door <i>ELSE</i> let it open`;
+  if (proximity.machine.length) rule = `<span>IF</span> someone is within 0.8 m of a running machine’s front <b>THEN</b> block its door <i>ELSE</i> let it open`;
   if (proximity.body.length) rule = `<span>IF</span> two people are less than 1.2 m apart <b>THEN</b> ask for personal space <i>ELSE</i> let them wait`;
   document.querySelector("#rule-ticket").innerHTML = rule;
 }
@@ -633,9 +665,9 @@ function inspect(point) {
   const occupant = occupants.map(item => ({ item, d: distance(point, item) })).sort((a, b) => a.d - b.d)[0];
   const obstacle = obstacles.find(rect => pointInRect(point, rect));
   const nearestZone = zones.map(item => ({ item, d: distance(point, item) })).sort((a, b) => a.d - b.d)[0];
-  let title = nearestZone.item.name, detail = `open floor, ${Math.round(nearestZone.d)} steps away`;
+  let title = nearestZone.item.name, detail = `open floor, ${(nearestZone.d * METERS_PER_UNIT).toFixed(1)} m away`;
   if (obstacle) { title = obstacle.label.toLowerCase(); detail = `${obstacle.kind}, solid obstruction`; }
-  if (occupant.d < 28) { title = occupant.item.name; detail = `person at ${Math.round(point.x)} east and ${Math.round(point.y)} south`; }
+  if (occupant.d < 28) { title = occupant.item.name; detail = `person at ${(occupant.item.x * METERS_PER_UNIT).toFixed(1)} m east and ${(occupant.item.y * METERS_PER_UNIT).toFixed(1)} m south`; }
   document.querySelector("#inspection").innerHTML = `<small>you are looking at</small><strong>${title}</strong><span>${detail}</span>`;
 }
 function render(now) {
@@ -650,7 +682,7 @@ function render(now) {
     const step = dt * simulationSpeed / steps;
     for (let i = 0; i < steps; i++) { elapsed += step; updateOccupants(step); }
   }
-  computeProximity(); computePlacement(); updateComparison(); updateClock();
+  computeProximity(); computePlacement(); updateComparison(); updateFocusLocation(); updateClock();
   if (!roomPage.classList.contains('walkthrough-underlay')) drawPlan();
   requestAnimationFrame(render);
 }
@@ -691,7 +723,7 @@ document.querySelector("#reset").addEventListener("click", () => {
   movementTrails = []; activeTrail = []; movementEvent = null; dragReference = null;
   document.querySelector("#select-a").value = "occupant:mere"; document.querySelector("#select-b").value = "occupant:window"; computeProximity(); computePlacement(); updateComparison(true);
 });
-document.querySelector("#select-a").addEventListener("change", () => updateComparison(true));
+document.querySelector("#select-a").addEventListener("change", () => { updateComparison(true); updateFocusLocation(); });
 document.querySelector("#select-b").addEventListener("change", () => updateComparison(true));
 document.querySelector("#attention-register").addEventListener("click",event=>{
   const button=event.target.closest("[data-person]");if(!button)return;
