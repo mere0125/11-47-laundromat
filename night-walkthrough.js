@@ -6,7 +6,7 @@ import {makeNightSound} from './night-sound.js?v=20261127-last-load-final';
 import {makeFirstPerson} from './first-person.js?v=20261201-realmotion';
 import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261202-midnight';
 import {makeNightTales} from './night-tales.js?v=20261202-koenji';
-import {makeNightAvatars} from './night-avatars.js?v=20261202-koenji';
+import {makeNightAvatars} from './night-avatars.js?v=20261203-streetwear';
 import {makeWeatherShift} from './weather-shift.js?v=20261127-last-load-final';
 
 const stage=document.querySelector('#night-walkthrough');
@@ -695,15 +695,24 @@ function mount(renderer) {
     const at=new THREE.Vector3(p.x,1.49,p.z);
     const heading=minds.get(person.id)?.heading??0;
     const offsets=[0,.66,-.66,1.32,-1.32,2.05,-2.05,Math.PI];
+    let spot=null,best=-Infinity;
     for(const offset of offsets){
-      const x=Math.cos(heading+offset)*1.17,z=Math.sin(heading+offset)*1.17;
+      const x=Math.cos(heading+offset)*1.26,z=Math.sin(heading+offset)*1.26;
       const point=new THREE.Vector3(p.x+x,1.64,p.z+z);
       const tile={x:point.x/scale.x+WORLD.w/2,y:(point.z+3.9)/scale.z};
       if(obstacles.some(rect=>pointInRect(tile,rect,12))||segmentBlocked(tile,person))continue;
-      viewFrom(point,at);
-      return;
+      const fixtureGap=Math.min(...obstacles.map(rect=>Math.hypot(
+        Math.max(rect.x-tile.x,0,tile.x-rect.x-rect.w)*scale.x,
+        Math.max(rect.y-tile.y,0,tile.y-rect.y-rect.h)*scale.z
+      )));
+      const passerGap=Math.min(...occupants.filter(other=>other!==person).map(other=>
+        Math.hypot((other.x-tile.x)*scale.x,(other.y-tile.y)*scale.z)
+      ));
+      const score=Math.min(fixtureGap,1.05)+Math.min(passerGap,.8)*.32-Math.abs(offset)*.085;
+      if(score>best){best=score;spot=point;}
     }
-    focusPerson(person.id);
+    if(spot)viewFrom(spot,at);
+    else focusPerson(person.id);
   });
   follow.addEventListener('click',()=>focusPerson('attendant'));
   find('watch-dryer').addEventListener('click',()=>{

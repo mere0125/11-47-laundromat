@@ -80,15 +80,18 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const free=['walk','idle','wait','look','talk','yield','doze'].includes(pose);
     // The motion clip was authored on a different arm bind pose. Retarget only its torso.
     for(const name of torsoBones){
-      const rest=figure.rest.get(name);
+      const bone=figure.bones[name];
       const lower=name==='hips';
-      if(!rest||(!free&&!lower))continue;
+      if(!bone||(!free&&!lower))continue;
       if(!sampleClip(idle,name,figure.clock+figure.seed,clipIdle))continue;
-      clipIdle.slerp(neutralRotation,name==='hips'?.45:.25);
-      if(sampleClip(walking,name,figure.gaitPhase*walking.duration,clipWalk))clipIdle.slerp(clipWalk,walk);
+      clipIdle.slerp(neutralRotation,lower?.82:.74);
+      if(sampleClip(walking,name,figure.gaitPhase*walking.duration,clipWalk)){
+        clipWalk.slerp(neutralRotation, lower?.78:.65);
+        clipIdle.slerp(clipWalk,walk);
+      }
       const correction=figure.frames.get(name);
-      clipValue.copy(correction).invert().multiply(clipIdle).multiply(correction).multiply(rest.quaternion);
-      figure.bones[name].quaternion.copy(clipValue);
+      clipValue.copy(correction).invert().multiply(clipIdle).multiply(correction);
+      bone.quaternion.multiply(clipValue);
     }
     return true;
   }
@@ -109,7 +112,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const bone = figure.bones[name], rest = figure.rest.get(name);
     if (!bone || !rest) return;
     targetRotation.setFromEuler(new T.Euler(x,y,z,'XYZ'));
-    if(['spine','chest','upperChest','neck','head','leftEye','rightEye'].includes(name)){
+    if(['hips','spine','chest','upperChest','neck','head','leftEye','rightEye'].includes(name)){
       const frame=figure.frames.get(name);
       clipValue.copy(frame).invert().multiply(targetRotation).multiply(frame);
       bone.quaternion.copy(rest.quaternion).multiply(clipValue);
@@ -143,7 +146,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
       root.remove(group,cloth);
     }};
   }
-  function attach(id, vrm, root = vrm.scene, blinkFace = null) {
+  function attach(id, vrm, root = vrm.scene, face = null) {
     if (!vrm?.humanoid?.getNormalizedBoneNode || !root) throw new Error('A normalized VRM human skeleton is required.');
     detach(id);
     const bones = {}, rest = new Map(),frames = new Map();
@@ -195,12 +198,18 @@ export function makeAvatarMotion(T, {world, patrons}) {
         swing:null,renderTarget:null,previousPhase:0,plantYaw:0});
     }
     const styleIndex = profiles.indexOf(id);
-    const style = styleIndex < 0 ? actors.size % 9 : styleIndex;
+    const style = styleIndex < 0 ? 9+Array.from(id).reduce((sum,ch)=>((sum*31)+ch.charCodeAt(0))>>>0,0)%31 : styleIndex;
     const seed = style * 1.713 + .47;
-    const figure = {id,vrm,root,actor:root,bones,rest,frames,blinkFace,legs,arms:armRigs,person,style,seed,scale:Math.max(.001,rootScale.y),
-      lastX:null,lastZ:null,walk:0,pose:'idle',age:0,clock:0,
-      blinkAt:1.3+style*.31,blinkStart:-10,gestureAt:3.5+style*.74,
-      gestureStart:-10,gestureDuration:0,gestureKind:style%4,weight:0,weightTarget:0,
+    const dominantSide = style%2===0 ? 1 : -1;
+    for (const leg of legs) {
+      const side = leg.side==='left' ? 1 : -1;
+      leg.stanceOffset = side*dominantSide*(.016 + (style%4)*.006);
+      leg.toeOut = side*(.05 + ((style+side+1)%4)*.013);
+    }
+    const figure = {id,vrm,root,actor:root,bones,rest,frames,face,legs,arms:armRigs,person,style,seed,scale:Math.max(.001,rootScale.y),
+      lastX:null,lastZ:null,visualX:position.x,visualZ:position.z,walk:0,pose:'idle',age:0,clock:0,
+      blinkAt:1.3+(style%9)*.31,blinkStart:-10,gestureAt:2.4+(style%7)*.64,
+      gestureStart:-10,gestureDuration:0,gestureKind:style%4,weight:dominantSide*.014,weightTarget:dominantSide*.014,
       headYaw:0,headPitch:0,bodyLean:0,lookTarget:new T.Object3D(),phone:makePhone(root),
       stride:.58,gaitPhase:.18,gaitActive:false,nextLead:1,stoppedFor:0,
       startDistance:0,speed:0,velocityX:0,velocityZ:0,travelYaw:0,yawVelocity:0,
@@ -238,7 +247,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
   }
   function beginStep(figure, leg, cycle, turn = false) {
     const yaw = turn ? figure.root.rotation.y : figure.travelYaw;
-    const front = turn ? 0 : figure.stride * .31;
+    const front = turn ? leg.stanceOffset : figure.stride * .275;
     const remaining = turn ? 0 : figure.stride * (1 - cycle);
     const end = landingPoint(leg, front + remaining, yaw, new T.Vector3());
     leg.swing = {
@@ -329,7 +338,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
     root.getWorldPosition(rootPosition);
     for (const leg of legs) {
       if (leg.renderTarget) continue;
-      leg.planted = landingPoint(leg, 0, root.rotation.y, new T.Vector3());
+      leg.planted = landingPoint(leg, leg.stanceOffset, root.rotation.y, new T.Vector3());
       leg.renderTarget = leg.planted.clone();
       leg.plantYaw = root.rotation.y;
       leg.contact = true;
@@ -364,7 +373,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
           swing.progress = Math.max(swing.progress, clamp(passed, 0, 1));
           if (swing.progress < .72) {
             const remaining = figure.stride * Math.max(0, 1 - cycle);
-            landingPoint(leg, figure.stride * .31 + remaining, figure.travelYaw, point);
+            landingPoint(leg, figure.stride * .275 + remaining, figure.travelYaw, point);
             swing.end.lerp(point, 1 - Math.exp(-dt * 10));
             swing.landingYaw += angle(figure.travelYaw - swing.landingYaw) * (1 - Math.exp(-dt * 9));
           }
@@ -385,7 +394,10 @@ export function makeAvatarMotion(T, {world, patrons}) {
         footTarget.copy(swing.start).lerp(swing.end, progress);
         const lift = swing.turn ? .028 : .030 + clamp(figure.speed / .8, 0, 1) * .030;
         footTarget.y += Math.sin(swing.progress * Math.PI) ** 1.35 * lift;
-        pitch = -Math.sin(swing.progress * Math.PI) * .08;
+        // The heel leaves last, and the swinging shoe prepares a soft heel-first landing.
+        const pushOff = 1 - smooth(clamp(swing.progress / .23, 0, 1));
+        const heelLead = smooth(clamp((swing.progress - .48) / .52, 0, 1));
+        pitch = swing.turn ? 0 : pushOff*.13 - heelLead*.09;
         const gap = leg.renderTarget.distanceTo(footTarget);
         if (gap > 0) leg.renderTarget.lerp(footTarget, Math.min(1, dt * Math.max(2.1, figure.speed * 3.2) / gap));
         if (swing.progress >= .999 && leg.renderTarget.distanceTo(swing.end) < .006) {
@@ -427,7 +439,8 @@ export function makeAvatarMotion(T, {world, patrons}) {
       requiredDrop = Math.max(requiredDrop, hipPosition.y - target.y - height);
     }
     figure.hipDrop = mix(figure.hipDrop, clamp(requiredDrop, 0, .12), dt, 10);
-    const drop = Math.max(requiredDrop, figure.hipDrop);
+    const transfer = .5 + .5*Math.cos(figure.gaitPhase * Math.PI * 4);
+    const drop = Math.max(requiredDrop, figure.hipDrop) + transfer*.012*figure.walk;
     const scale = bones.hips.parent.getWorldScale(rootScale).y || 1;
     bones.hips.position.y -= clamp(drop, 0, .13) / scale;
     root.updateWorldMatrix(true, true);
@@ -444,7 +457,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
       aimBone(leg.upper, leg.upperAxis, kneeTarget);
       aimBone(leg.lower, leg.lowerAxis, target);
       leg.foot.parent.getWorldQuaternion(parentRotation);
-      targetRotation.setFromAxisAngle(axisY, yaw);
+      targetRotation.setFromAxisAngle(axisY, yaw+leg.toeOut);
       rollRotation.setFromAxisAngle(axisX, leg.pitch);
       targetRotation.multiply(rollRotation).multiply(leg.footRest);
       leg.foot.quaternion.copy(parentRotation).invert().multiply(targetRotation);
@@ -457,11 +470,15 @@ export function makeAvatarMotion(T, {world, patrons}) {
     figure.person=person;
     const {root,bones,style}=figure;
     const coordinate=world(person.x,person.y);
-    const dx=figure.lastX===null?0:coordinate.x-figure.lastX;
-    const dz=figure.lastZ===null?0:coordinate.z-figure.lastZ;
-    const moved=Math.hypot(dx,dz);
-    const distance=moved<.65?moved:0;
-    if(moved>=.65){
+    const jump=Math.hypot(coordinate.x-figure.visualX,coordinate.z-figure.visualZ)>=.65;
+    // Smooth sub-tile changes of direction without changing anyone's simulated location.
+    const follow = jump || !dt ? 1 : 1-Math.exp(-dt*33);
+    figure.visualX += (coordinate.x-figure.visualX)*follow;
+    figure.visualZ += (coordinate.z-figure.visualZ)*follow;
+    const dx=figure.lastX===null?0:figure.visualX-figure.lastX;
+    const dz=figure.lastZ===null?0:figure.visualZ-figure.lastZ;
+    const distance=jump?0:Math.hypot(dx,dz);
+    if(jump){
       for(const leg of figure.legs){leg.planted=null;leg.contact=false;leg.swing=null;leg.renderTarget=null;}
       figure.gaitActive=false;figure.startDistance=0;figure.hipDrop=0;
     }
@@ -477,10 +494,10 @@ export function makeAvatarMotion(T, {world, patrons}) {
       for(const [index,leg]of figure.legs.entries())leg.previousPhase=Math.min((figure.gaitPhase+index*.5)%1,.619);
     }
     if(figure.stoppedFor>.10){figure.gaitActive=false;figure.startDistance=0;}
-    figure.lastX=coordinate.x;figure.lastZ=coordinate.z;
+    figure.lastX=figure.visualX;figure.lastZ=figure.visualZ;
     figure.walk=mix(figure.walk,figure.gaitActive?clamp(.58+figure.speed*.50,.58,1):0,dt,figure.gaitActive?7:6);
     const reach=figure.legs.length?Math.min(...figure.legs.map(leg=>leg.a+leg.b)):.8;
-    const strideTarget=reach*(.44+.47*clamp(figure.speed/.8,0,1))*(.97+(style%4)*.02);
+    const strideTarget=reach*(.44+.42*clamp(figure.speed/.8,0,1))*(.95+(style%5)*.024);
     figure.stride=mix(figure.stride,clamp(strideTarget,.30,.85),dt,2.4);
     if(figure.gaitActive)figure.gaitPhase=(figure.gaitPhase+distance/figure.stride)%1;
     if(time!==0)figure.clock+=dt;
@@ -500,7 +517,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
     figure.yawVelocity+=clamp(requested-figure.yawVelocity,-dt*11,dt*11);
     const yawStep=figure.yawVelocity*dt;
     root.rotation.y+=Math.abs(yawStep)>Math.abs(turn)?turn:yawStep;
-    root.position.set(coordinate.x,.085,coordinate.z);
+    root.position.set(figure.visualX,.085,figure.visualZ);
     resetBones(figure);
     const left={pitch:-.025,flex:.115,upperSpread:.093,forearmSpread:.027};
     const right={pitch:-.018,flex:.135,upperSpread:.101,forearmSpread:.018};
@@ -508,11 +525,11 @@ export function makeAvatarMotion(T, {world, patrons}) {
     const phase=figure.gaitPhase;
     const strideWave=Math.sin(phase*Math.PI*2);
     if(pose==='walk') {
-      const pace=walk*(.145+(style%4)*.012);
+      const pace=walk*(.19+(style%4)*.023);
       left.pitch=-.047-strideWave*pace;right.pitch=-.042+strideWave*pace*.92;
       left.flex=.13+Math.max(0,strideWave)*.17;right.flex=.145+Math.max(0,-strideWave)*.15;
       left.upperSpread=.082;right.upperSpread=.086;
-      lean=.025*walk;
+      lean=(.025+Math.min(.020,figure.speed*.025))*walk;
     } else if(pose==='fold') {
       const f=(age%3.7)/3.7;
       const reach=smooth(clamp(f/.28,0,1))-smooth(clamp((f-.70)/.24,0,1));
@@ -559,7 +576,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
       figure.gestureStart=t;figure.gestureDuration=1.8+(style%3)*.35;
       figure.gestureKind=(figure.gestureKind+1)%4;
       figure.gestureAt=t+6.4+(style%4)*.93;
-      if(figure.gestureKind===2)figure.weightTarget=figure.weightTarget>0?-.011:.011;
+      if(figure.gestureKind===2)figure.weightTarget=figure.weightTarget>0?-.022:.022;
     }
     const progress=(t-figure.gestureStart)/Math.max(.1,figure.gestureDuration);
     const gesture=progress>0&&progress<1?Math.sin(progress*Math.PI)**2:0;
@@ -568,18 +585,23 @@ export function makeAvatarMotion(T, {world, patrons}) {
       if(figure.gestureKind===1){headPitch+=gesture*.09;left.flex+=gesture*.12;}
       if(figure.gestureKind===3){right.flex+=gesture*.11;right.pitch-=gesture*.034;}
     }
-    figure.weight=mix(figure.weight,walk>.2?0:figure.weightTarget,dt,2.4);
+    const gaitWeight=strideWave*.018*walk;
+    figure.weight=mix(figure.weight,figure.weightTarget*(1-walk)+gaitWeight,dt,walk>.2?12:2.4);
     const hipParentScale=bones.hips.parent.getWorldScale(rootScale).y||1;
     bones.hips.position.x+=figure.weight/hipParentScale;
     figure.bodyLean=mix(figure.bodyLean,lean,dt,5.5);
-    rotate(figure,'spine',figure.bodyLean*.55,0,-strideWave*.008*walk);
-    rotate(figure,'chest',figure.bodyLean*.45,0,strideWave*.009*walk);
+    const hipTwist=Math.cos(phase*Math.PI*2)*.052*walk;
+    const weightRoll=figure.weight*1.3;
+    rotate(figure,'hips',0,hipTwist,weightRoll);
+    // Hips lead the step. The shoulders and head counter the rotation.
+    rotate(figure,'spine',figure.bodyLean*.55,-hipTwist*.72,-weightRoll*.63);
+    rotate(figure,'chest',figure.bodyLean*.45,-hipTwist*.86,-weightRoll*.54);
     const breath=time===0?0:Math.sin(t*1.45+figure.seed)*.0025;
     if(bones.chest){bones.chest.scale.x*=1+breath; bones.chest.scale.z*=1+breath*1.3;}
     figure.headPitch=mix(figure.headPitch,headPitch,dt,5.5);
     figure.headYaw=mix(figure.headYaw,headYaw,dt,5.5);
     rotate(figure,'neck',figure.headPitch*.22,figure.headYaw*.24,0);
-    rotate(figure,'head',figure.headPitch*.78,figure.headYaw*.76,0);
+    rotate(figure,'head',figure.headPitch*.78,figure.headYaw*.76+hipTwist*.32,-weightRoll*.10);
     if(!figure.vrm.lookAt){
       rotate(figure,'leftEye',clamp(figure.headPitch*.33,-.12,.12),figure.headYaw*.20,0);
       rotate(figure,'rightEye',clamp(figure.headPitch*.33,-.12,.12),figure.headYaw*.20,0);
@@ -615,11 +637,13 @@ export function makeAvatarMotion(T, {world, patrons}) {
     }
     const blinkAge=t-figure.blinkStart;
     const blink=pose==='doze'?.86:blinkAge>=0&&blinkAge<.16?Math.sin(blinkAge/.16*Math.PI):0;
-    if(figure.blinkFace)figure.blinkFace(blink);
+    if(figure.face?.blink)figure.face.blink(blink);
     else setExpression(figure.vrm,'blink',blink);
     setExpression(figure.vrm,'relaxed',pose==='doze'?.20:.08);
     setExpression(figure.vrm,'happy',pose==='talk'?.10:.025);
-    setExpression(figure.vrm,'aa',pose==='talk'&&age<2.7?.035+Math.sin(age*13)**2*.06:0);
+    const speaking=pose==='talk'&&age<2.7?(.035+Math.sin(age*13)**2*.06)*smooth(clamp(age/.17,0,1))*(1-smooth(clamp((age-2.42)/.28,0,1))):0;
+    if(figure.face?.speak)figure.face.speak(speaking);
+    else setExpression(figure.vrm,'aa',speaking);
     bones.head.getWorldPosition(point);
     if(pose==='talk'&&globalThis.laundryVisitor) {
       const visitor=globalThis.laundryVisitor,p=world(visitor.x,visitor.y);

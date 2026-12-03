@@ -8,19 +8,19 @@ const uniforms={
     {color:'#3f5451',trim:'#b0a77e',cut:'strap',rows:[[.16,-.106,-.08],[.085,-.082,-.053],[.055,-.084,-.057]]},
     {color:'#3f5451',trim:'#b0a77e',cut:'strap',rows:[[.16,.084,.11],[.084,.055,.085],[.055,.06,.087]]}
   ],
-  window:[{color:'#343b3e',trim:'#c0a989',cut:'strap',rows:[[.099,.073,.106],[-.015,.031,.065],[-.126,-.029,.014],[-.233,-.098,-.057],[-.282,-.12,-.08]]}],
-  mere:[{color:'#435c55',trim:'#97b7a9',cut:'pack',direction:-1,rows:[[-.012,-.073,.065],[-.059,-.092,.084],[-.155,-.095,.083],[-.197,-.07,.073]]}],
-  student:[{color:'#4c3a50',trim:'#d6b8d2',cut:'strap',rows:[[.107,-.085,-.05],[.018,-.033,.004],[-.103,.035,.079],[-.207,.086,.137]]}],
+  window:[{color:'#75525e',trim:'#c299a4',cut:'wrap',rows:[[.131,.070,.107],[.055,.030,.128],[-.065,-.026,.117],[-.184,-.095,.115],[-.286,-.117,.09]]}],
+  mere:[{color:'#4b3a4a',trim:'#9e869d',cut:'yoke',direction:-1,rows:[[.017,-.071,.07],[-.059,-.098,.084],[-.117,-.087,.080],[-.154,-.071,.073]]}],
+  student:[{color:'#4b4d51',trim:'#8fa7a4',cut:'shell',rows:[[-.117,-.112,.122],[-.179,-.143,.149],[-.245,-.139,.125],[-.281,-.118,.111]]}],
   reader:[{color:'#3d474b',trim:'#9db6ad',cut:'tab',rows:[[-.033,-.112,-.021],[-.08,-.108,-.018],[-.11,-.104,-.025]]}],
   scarf:[{color:'#4a4140',trim:'#d1a28a',cut:'tab',direction:-1,rows:[[.033,-.109,.11],[-.033,-.13,.13],[-.081,-.143,.139]]}],
   sleeping:[{color:'#4c5257',trim:'#b4adc0',cut:'tab',rows:[[-.175,-.126,-.065],[-.262,-.135,-.066]]}],
   raincoat:[{color:'#3b494d',trim:'#b7c8bb',cut:'strap',rows:[[.094,.068,.105],[-.048,.024,.062],[-.184,-.04,.003],[-.267,-.078,-.032]]}],
-  bluecoat:[{color:'#2f414f',trim:'#a2c8cb',cut:'pack',direction:-1,rows:[[.042,-.105,.103],[-.036,-.139,.137],[-.177,-.125,.118],[-.225,-.088,.082]]}],
+  bluecoat:[{color:'#294553',trim:'#9eb8bd',cut:'yoke',direction:-1,rows:[[.101,-.091,.095],[.043,-.123,.119],[-.052,-.145,.142],[-.088,-.119,.118]]}],
   courier:[
     {color:'#374d45',trim:'#d4d18e',cut:'strap',rows:[[.04,.061,.09],[-.057,.038,.071],[-.17,-.038,.016],[-.247,-.071,-.033]]},
     {color:'#496056',trim:'#d4dc93',cut:'pack',direction:-1,rows:[[.084,-.104,.104],[-.017,-.149,.149],[-.162,-.148,.147],[-.239,-.09,.105]]}
   ],
-  nightshift:[{color:'#57506d',trim:'#cfb3df',cut:'apron',rows:[[.031,-.076,.068],[-.054,-.105,.110],[-.163,-.108,.115],[-.235,-.098,.115]]}],
+  nightshift:[{color:'#57506d',trim:'#afa4c5',cut:'wrap',rows:[[.031,-.076,.068],[-.054,-.105,.110],[-.163,-.108,.115],[-.235,-.098,.115]]}],
   vendor:[{color:'#694d38',trim:'#d0b28d',cut:'apron',rows:[[.035,-.09,.09],[-.076,-.145,.141],[-.214,-.16,.157],[-.30,-.153,.143]]}],
   hoodie:[{color:'#424a4d',trim:'#abbeaa',cut:'pack',direction:-1,rows:[[.069,-.081,.08],[-.012,-.117,.124],[-.169,-.121,.118],[-.227,-.083,.089]]}],
   dj:[{color:'#252f45',trim:'#cc9dbb',cut:'strap',rows:[[.123,.075,.099],[-.014,.039,.072],[-.132,-.029,.006],[-.236,-.119,-.079]]}],
@@ -41,6 +41,30 @@ function makeClothMap(piece){
   }
   for(let y=3;y<h;y+=3){
     ctx.fillStyle=y%2?'#080d0d27':'#e9e8da08';ctx.fillRect(0,y,w,1);
+  }
+  if(['wrap','shell','yoke'].includes(piece.cut)){
+    ctx.lineWidth=1;
+    ctx.strokeStyle='#10182425';
+    for(let x=-h;x<w;x+=6){
+      ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+h,h);ctx.stroke();
+    }
+    ctx.strokeStyle=piece.trim;
+    ctx.beginPath();
+    if(piece.cut==='wrap'){
+      ctx.moveTo(w*.38,0);ctx.bezierCurveTo(w*.12,h*.23,w*.22,h*.72,w*.12,h);
+      ctx.stroke();
+      ctx.strokeStyle='#15151db8';
+      ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w*.36,0);ctx.bezierCurveTo(w*.10,h*.23,w*.20,h*.72,w*.10,h);ctx.stroke();
+    }else if(piece.cut==='shell'){
+      ctx.moveTo(0,h*.58);ctx.lineTo(w*.43,h*.44);ctx.lineTo(w*.70,h*.52);ctx.lineTo(w,h*.43);ctx.stroke();
+      ctx.strokeStyle='#17272b99';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(12,h*.58);ctx.lineTo(w*.41,h*.45);ctx.stroke();
+    }else{
+      ctx.moveTo(0,h*.64);ctx.quadraticCurveTo(w*.47,h*.52,w,h*.67);ctx.stroke();
+      ctx.strokeStyle='#0c141959';ctx.beginPath();ctx.moveTo(0,h*.67);ctx.quadraticCurveTo(w*.47,h*.55,w,h*.70);ctx.stroke();
+    }
+    const texture=new T.CanvasTexture(canvas);
+    texture.colorSpace=T.SRGBColorSpace;
+    return texture;
   }
   ctx.strokeStyle='#10181999';ctx.lineWidth=6;
   ctx.strokeRect(6,6,w-12,h-12);
@@ -73,10 +97,11 @@ function garment(piece,meshes,anchor){
   const triangle=new T.Triangle();
   const bary=new T.Vector3();
   const sample=new T.Vector3();
-  const across=6, rows=[];
+  const broadShell=['wrap','shell','yoke'].includes(piece.cut);
+  const across=broadShell?13:6, rows=[];
   for(let i=1;i<piece.rows.length;i++){
     const top=piece.rows[i-1],bottom=piece.rows[i];
-    const steps=Math.ceil((top[0]-bottom[0])/.025);
+    const steps=Math.ceil((top[0]-bottom[0])/(broadShell?.013:.025));
     for(let step=0;step<steps;step++){
       const blend=step/steps;
       rows.push(top.map((value,column)=>T.MathUtils.lerp(value,bottom[column],blend)));
@@ -115,7 +140,7 @@ function garment(piece,meshes,anchor){
         joints.push(greatest[k]?.[0]||0);
         weights.push((greatest[k]?.[1]||0)/total);
       }
-      positions.push(...source.worldToLocal(hit.point.addScaledVector(outward,.006)).toArray());
+      positions.push(...source.worldToLocal(hit.point.addScaledVector(outward,broadShell?.017:.006)).toArray());
       uvs.push(u,1-i/(rows.length-1));
       if(i&&j){
         const q=i*(across+1)+j;
@@ -132,7 +157,9 @@ function garment(piece,meshes,anchor){
   geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
   geometry.computeVertexNormals();
   const map=makeClothMap(piece);
-  const material=new T.MeshStandardMaterial({map,roughness:.94,metalness:.04,side:T.DoubleSide});
+  const shellStyle=['wrap','shell','yoke'].includes(piece.cut);
+  const material=new T.MeshPhysicalMaterial({map,roughness:shellStyle?.76:.94,metalness:.02,
+    sheen:shellStyle?.23:.05,sheenColor:'#a2a8aa',sheenRoughness:.83,side:T.DoubleSide});
   const cloth=new T.SkinnedMesh(geometry,material);
   cloth.position.copy(source.position);
   cloth.quaternion.copy(source.quaternion);

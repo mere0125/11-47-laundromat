@@ -2,9 +2,10 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
 import {VRMCore,VRMHumanoid,VRMExpression,VRMExpressionManager,VRMExpressionMorphTargetBind} from './vendor/three-vrm.module.min.js';
-import {fitNightClothes} from './night-clothes.js?v=20261202-koenji';
+import {tailorWardrobe} from './night-tailoring.js?v=20261203-tailored-final';
+import {fitNightClothes} from './night-clothes.js?v=20261203-tailored-seams';
 import {fitWearable} from './night-wearables.js?v=20261202-koenji';
-import {makeAvatarMotion} from './night-avatar-motion.js?v=20261202-koenji';
+import {makeAvatarMotion} from './night-avatar-motion.js?v=20261203-tailored-final';
 
 const height={mere:1.64,window:1.60,attendant:1.74,sleeping:1.68,bluecoat:1.79,student:1.73,reader:1.65,scarf:1.71,raincoat:1.67};
 const cast=Object.keys(height);
@@ -80,7 +81,7 @@ function connectRig(body,map){
   return new VRMCore({scene:body,meta:{metaVersion:'1'},humanoid,expressionManager:expressions});
 }
 
-function bindEyelids(head){
+function bindFacialRig(head){
   const joints=new Map(head.children.map(node=>[boneKey(node.name),node]));
   const pairs=[];
   for(const side of ['l','r']){
@@ -92,12 +93,21 @@ function bindEyelids(head){
       gap:bottom.position.clone().sub(top.position)
     });
   }
-  if(!pairs.length)return null;
-  return value=>{
-    for(const {top,bottom,topRest,bottomRest,gap} of pairs){
-      top.position.copy(topRest).addScaledVector(gap,.76*value);
-      bottom.position.copy(bottomRest).addScaledVector(gap,-.24*value);
-    }
+  const jaw=joints.get('bip01mjaw');
+  const jawRest=jaw?.quaternion.clone();
+  const jawAxis=head.worldToLocal(new T.Vector3(1,0,0)).sub(head.worldToLocal(new T.Vector3())).normalize();
+  const opening=new T.Quaternion();
+  return {
+    blink:pairs.length?value=>{
+      for(const {top,bottom,topRest,bottomRest,gap} of pairs){
+        top.position.copy(topRest).addScaledVector(gap,.76*value);
+        bottom.position.copy(bottomRest).addScaledVector(gap,-.24*value);
+      }
+    }:null,
+    speak:jaw?value=>{
+      opening.setFromAxisAngle(jawAxis,value*.66);
+      jaw.quaternion.copy(jawRest).premultiply(opening);
+    }:null
   };
 }
 
@@ -115,7 +125,7 @@ export function makeNightAvatars(scene,people,patrons,world) {
     return models.get(identity(person));
   }
   async function loadModel(name){
-    const gltf=await loader.loadAsync(new URL(`./assets/people/residents/${name}.glb`,import.meta.url).href);
+    const gltf=await loader.loadAsync(new URL(`./assets/people/residents/${name}.glb?v=20261203-tailored-final`,import.meta.url).href);
     findRig(gltf.scene);
     if(!disposed)models.set(name,gltf.scene);
   }
@@ -132,6 +142,7 @@ export function makeNightAvatars(scene,people,patrons,world) {
     body.updateMatrixWorld(true);
     const map=findRig(body);
     const stature=alignBody(body,map);
+    const tailoring=tailorWardrobe(role,body,map);
     const meshScale=new T.Vector3();
     body.traverse(mesh=>{
       if(!mesh.isSkinnedMesh)return;
@@ -144,13 +155,14 @@ export function makeNightAvatars(scene,people,patrons,world) {
     const vrm=connectRig(rig,map);
     const wearable=fitWearable(role,rig,vrm.humanoid);
     const clothes=fitNightClothes(role,rig,vrm.humanoid);
+    const collar=tailoring?.collar(vrm.humanoid);
     const root=new T.Group();
     root.name=person.name;
     root.scale.setScalar((height[role]||guestHeight[role]||1.68)/stature);
     root.add(rig);
     scene.add(root);
-    try{motion.attach(person.id,vrm,root,bindEyelids(map.head.node));}catch(error){wearable?.dispose();clothes?.dispose();root.removeFromParent();throw error;}
-    live.set(person.id,{vrm,root,person,wearable,clothes});
+    try{motion.attach(person.id,vrm,root,bindFacialRig(map.head.node));}catch(error){wearable?.dispose();clothes?.dispose();collar?.dispose();tailoring?.dispose();root.removeFromParent();throw error;}
+    live.set(person.id,{vrm,root,person,wearable,clothes,collar,tailoring});
   }
   async function load(){
     if(loading||enabled||disposed)return;
@@ -180,6 +192,8 @@ export function makeNightAvatars(scene,people,patrons,world) {
     motion.detach(id);
     character.wearable?.dispose();
     character.clothes?.dispose();
+    character.collar?.dispose();
+    character.tailoring?.dispose();
     character.root.removeFromParent();
     live.delete(id);
   }

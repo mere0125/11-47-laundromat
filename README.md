@@ -42,7 +42,7 @@ The journal's **Weather and arrivals** view shows the conditions and admissions 
 
 The shift opens with nine adult characters. Nine additional character models appear as late arrivals, including a bike courier, a stallholder, and a club DJ. Each model has its own build, face, hair, and clothing adapted from the [Microsoft Rocketbox library](https://github.com/microsoft/Microsoft-Rocketbox). Motion blends Quaternius's CC0 movement clips with planted steps, gaze, and gestures driven by agent state. See the [Rocketbox license](assets/people/residents/ROCKETBOX-LICENSE.txt).
 
-Warm task lights sit among the cooler fixtures along the machine banks. The attendant has a waxed work apron and inspection terminal. The courier has reflective tape and a waterproof pack, and the DJ wears padded headphones. Garment panels take their weights from the mesh they cover, so they follow the torso into a turn. A backlit Japanese status sign follows the shop's open or closed state.
+Warm task lights sit among the cooler fixtures along the machine banks. The attendant dresses in ink-colored technical workwear and an olive apron. The student wears a two-tone windbreaker, and the woman in pink has an asymmetric wrap front. Tailored cloth shapes, collars, and panels follow the original body rigs. The head and hair materials use the source textures with higher-resolution color and facial normal maps. A backlit Japanese status sign follows the shop’s open or closed state.
 
 The interior includes timber wall panels, worn tile, stitched laundry, canvas bags, wire carts, a reading lamp and an animated fan. The scene remains a modeled interpretation rather than a scan of a real Japanese shop. See [asset sources and license details](assets/people/SOURCES.txt).
 

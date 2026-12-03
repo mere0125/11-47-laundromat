@@ -27,6 +27,9 @@ Browser exports retain one detail level of the original character meshes,
 rigs, and textures. Geometry is scaled from centimeters to meters, opaque
 color maps are packed as JPEG, and cutout surfaces use alpha-masked PNG.
 The nine late-arrival color maps have local fabric and reflective trim edits.
+The December wardrobe pass repaints five of the original body atlases, and
+refines the head and hair color maps with the authored Rocketbox normal maps
+for all eighteen faces. Hair cutout alpha and source skinning are retained.
 The models contain no animation tracks. The browser retargets movement
 and adds posture, gaze, foot placement and gestures at runtime.
 
