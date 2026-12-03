@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1220">
+  <meta name="description" content="Mere Cui’s Spatial AI final presentation for 11:47 Laundromat. Ten slides, the simulation, and both project videos.">
+  <title>11:47 Laundromat · Final presentation</title>
+  <link rel="stylesheet" href="slides.css">
+  <script src="slides.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>11:47 Laundromat</h1>
+    <nav aria-label="Presentation links">
+      <a href="../../">Simulation</a>
+      <a href="#videos">Videos</a>
+      <a href="#resources">Resources</a>
+    </nav>
+  </header>
+  <main class="deck" aria-label="Spatial AI final presentation">
+    <nav id="controls" class="controls" aria-label="Slide controls" hidden>
+      <button id="previous" type="button">← Previous</button>
+      <label class="visually-hidden" for="jump">Choose a slide</label>
+      <select id="jump">
+        <option value="1">01 — 11:47 Laundromat</option>
+        <option value="2">02 — One shop, many unfinished loads</option>
+        <option value="3">03 — The same person has more than one location</option>
+        <option value="4">04 — Far by sight, close by attention</option>
+        <option value="5">05 — They learn the room one observation at a time</option>
+        <option value="6">06 — A wet entrance changes the cost of a route</option>
+        <option value="7">07 — Moving furniture changed who finished</option>
+        <option value="8">08 — The next pair starts from the chosen cart plan</option>
+        <option value="9">09 — The night and the floor-plan study</option>
+        <option value="10">10 — Project materials</option>
+      </select>
+      <button id="next" type="button">Next →</button>
+      <span id="progress" class="progress" role="status"></span>
+    </nav>
+    <section class="slide" id="slide-1" aria-labelledby="title-1">
+    <h2 class="visually-hidden" id="title-1">11:47 Laundromat</h2>
+    <img src="images/01.png" width="1280" height="720" alt="Slide 1 — 11:47 Laundromat">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>A night at the shop. A floor plan for tomorrow. Mere Cui, Spatial AI, Columbia GSAPP, Fall 2026. An interactive study of a fictional laundromat in Kōenji, Tokyo.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-2" aria-labelledby="title-2">
+    <h2 class="visually-hidden" id="title-2">One shop, many unfinished loads</h2>
+    <img src="images/02.png" width="1280" height="720" alt="Slide 2 — One shop, many unfinished loads" loading="lazy">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>The baseline has eight washers, six dryers, two folding tables, two carts, a bench, and an entrance. Eight customers and one attendant have separate knowledge and goals. Machines change state. People move, discover places, wait, and make room for one another.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-3" aria-labelledby="title-3">
+    <h2 class="visually-hidden" id="title-3">The same person has more than one location</h2>
+    <img src="images/03.png" width="1280" height="720" alt="Slide 3 — The same person has more than one location" loading="lazy">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>The room uses a fixed northwest origin. Each person also has a starting point that gives remembered landmarks local offsets. A selected companion supplies a viewpoint with forward, behind, left, and right. The live notebook shows the offsets.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-4" aria-labelledby="title-4">
+    <h2 class="visually-hidden" id="title-4">Far by sight, close by attention</h2>
+    <img src="images/04.png" width="1280" height="720" alt="Slide 4 — Far by sight, close by attention" loading="lazy">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>Mere and the woman by the window differ on 171 of 198 visible floor tiles. The visible-space Jaccard distance is 86%. Their attention distributions are 17.8 plan units apart by Earth Mover distance, about 3% of the maximum attractor separation. The modeled attractors are the clock, dryers, door, phone, and soap. The view is planar, and attention weights are authored.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-5" aria-labelledby="title-5">
+    <h2 class="visually-hidden" id="title-5">They learn the room one observation at a time</h2>
+    <img src="images/05.png" width="1280" height="720" alt="Slide 5 — They learn the room one observation at a time" loading="lazy">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>Customers aim to find a washer, dry, fold, and return within 240 seconds. The attendant aims to inspect 14 machines within 180 seconds and repair faults. Customers see 100 degrees to 210 plan units. The attendant sees 125 degrees to 250 plan units. Furniture blocks sight. Each agent scans, remembers, plans, moves, and looks again. Landmarks retain last-seen state. A* plans from private memory and applies a 1.65 cost to unknown tiles.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-6" aria-labelledby="title-6">
+    <h2 class="visually-hidden" id="title-6">A wet entrance changes the cost of a route</h2>
+    <img src="images/06.png" width="1280" height="720" alt="Slide 6 — A wet entrance changes the cost of a route" loading="lazy">
+    <p class="source"><a href="https://noaa-global-hourly-pds.s3.amazonaws.com/2023/72505394728.csv">NOAA Global Hourly, station 72505394728</a></p>
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>The trial uses 5.1 mm of rain in one hour from Central Park, New York, ending September 10, 2023 at 11:51 PM EDT. Modeled speed is 0.8215 on exposed wet tiles and 1 on dry floor or the mat. The indoor speed rule reduces speed by 3.5% per mm of rain, capped at 42%. The shop is fictional.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-7" aria-labelledby="title-7">
+    <h2 class="visually-hidden" id="title-7">Moving furniture changed who finished</h2>
+    <img src="images/07.png" width="1280" height="720" alt="Slide 7 — Moving furniture changed who finished" loading="lazy">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>Each 240-second trial uses eight customers, one attendant, the same machine fault, and 5.1 mm of rain. At baseline, 8 of 8 finished with 243 yields, an attendant finish time of 157.2 seconds, and 77.7 seconds of wet walking. Moving the cart gave 5 of 8, 332 yields, 184.2 seconds, and 131.7 seconds. Moving the table gave 6 of 8, 363 yields, 108.0 seconds, and 122.3 seconds.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-8" aria-labelledby="title-8">
+    <h2 class="visually-hidden" id="title-8">The next pair starts from the chosen cart plan</h2>
+    <img src="images/08.png" width="1280" height="720" alt="Slide 8 — The next pair starts from the chosen cart plan" loading="lazy">
+
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>Keeping Cart out of the crossing generates two descendants. Extending the dry route toward the washers finishes 5 of 8, with 326 yields and 53.6 person-seconds of wet walking versus 131.7 in the parent. Moving the cart to the back finishes 0 of 8 and yields 555 times. Every plan completes all 14 inspections and one repair. The layouts are tested alternatives.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-9" aria-labelledby="title-9">
+    <h2 class="visually-hidden" id="title-9">The night and the floor-plan study</h2>
+    <img src="images/09.png" width="1280" height="720" alt="Slide 9 — The night and the floor-plan study" loading="lazy">
+    <section class="screenings" id="videos" aria-label="Project videos">
+      <article>
+        <h3>Instruction manual <span>1:01</span></h3>
+        <video controls playsinline preload="none" poster="../room-menu.jpg" src="../instruction-manual.mp4" aria-label="Instruction manual"></video>
+        <p>Enter the shop, generate a pair, run both layouts, and keep one. <a href="../instruction-manual.mp4">Open video</a></p>
+      </article>
+      <article>
+        <h3>Design demonstration <span>1:04</span></h3>
+        <video controls playsinline preload="none" poster="../layout-replay.jpg" src="../design-demo.mp4" aria-label="Design demonstration"></video>
+        <p>See the baseline and successive layouts run under the same rain record. <a href="../design-demo.mp4">Open video</a></p>
+      </article>
+      <p class="capture-note">The recordings use the earlier display scale of 1.80 cm per plan unit. The current scale is 1.71 cm per plan unit. The layouts, completion counts, times, and yielding are the same.</p>
+    </section>
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>Enter the shop. Use WASD or arrow keys to walk, drag to look, and E to interact. Open Tomorrow’s floor, choose a weather record, draw two variations and run both. Follow a person, inspect the map, compare task results, and keep one layout for the next round. Leave the plan records a proposal for tomorrow. The current 3D room stays intact.</p>
+    </details>
+  </section>
+  <section class="slide" id="slide-10" aria-labelledby="title-10">
+    <h2 class="visually-hidden" id="title-10">Project materials</h2>
+    <img src="images/10.png" width="1280" height="720" alt="Slide 10 — Project materials" loading="lazy">
+    <nav class="resources" id="resources" aria-label="Project resources">
+      <a href="../../">Play the simulation</a>
+      <a href="../">Final materials</a>
+      <a href="https://github.com/mere0125/11-47-laundromat/blob/main/SEMANTIC-MODEL.md">Semantic model</a>
+      <a href="../instruction-manual.mp4">Instruction manual</a>
+      <a href="../design-demo.mp4">Design demonstration</a>
+    </nav>
+    <details class="slide-text">
+      <summary>Read slide text</summary>
+      <p>Mere Cui, Spatial AI final submission. The shop is fictional. Visibility is planar. Agent behavior, attention, and indoor weather effects follow authored rules. The links below lead to the simulation, sources, results, and videos.</p>
+    </details>
+  </section>
+  </main>
+</body>
+</html>
