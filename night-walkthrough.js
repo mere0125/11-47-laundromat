@@ -6,7 +6,7 @@ import {makeNightSound} from './night-sound.js?v=20261127-last-load-final';
 import {makeFirstPerson} from './first-person.js?v=20261201-realmotion';
 import {makeNightFilm,makeLaundryEnvironment} from './night-film.js?v=20261202-midnight';
 import {makeNightTales} from './night-tales.js?v=20261202-koenji';
-import {makeNightAvatars} from './night-avatars.js?v=20261203-streetwear';
+import {makeNightAvatars} from './night-avatars.js?v=20261203-walk-safe';
 import {makeWeatherShift} from './weather-shift.js?v=20261127-last-load-final';
 
 const stage=document.querySelector('#night-walkthrough');
@@ -33,8 +33,16 @@ function mount(renderer) {
   scene.environmentIntensity=.25;
   const camera=new THREE.PerspectiveCamera(54,1,.055,104);
   const street=buildStreet(THREE,scene);
-  const scale={x:15.2/WORLD.w,z:9/WORLD.h};
+  const scale=ROOM_SCALE;
   const world=(x,y)=>({x:(x-WORLD.w/2)*scale.x,z:-3.9+y*scale.z});
+  const planPoint=(x,z)=>({x:x/scale.x+WORLD.w/2,y:(z+3.9)/scale.z});
+  const fixtureHeight={washer:1.27,dryer:2.04,table:.947,cart:1.04,bench:1.06,room:3.21,vending:2.15};
+  const safeVisualStep=(fromX,fromZ,toX,toZ)=>!patronFixtureHit(planPoint(fromX,fromZ),planPoint(toX,toZ));
+  const safeLimbStep=(fromX,fromZ,toX,toZ,clearance,minimumY=0)=>{
+    const from=planPoint(fromX,fromZ),to=planPoint(toX,toZ);
+    const padding=clearance/Math.min(scale.x,scale.z);
+    return !obstacles.some(rect=>minimumY<=(fixtureHeight[rect.kind]??1.15)&&fixtureSweepHits(from,to,rect,padding));
+  };
   const room=LaundryModel.buildLaundry(THREE,scene,{
     width:WORLD.w,height:WORLD.h,obstacles,machines:laundryMachines,zones,world,scale
   });
@@ -44,7 +52,7 @@ function mount(renderer) {
   }
   const atmosphere=buildAtmosphere(THREE,scene);
   const film=makeNightFilm(THREE,renderer);
-  const avatars=makeNightAvatars(scene,people,occupants,world);
+  const avatars=makeNightAvatars(scene,people,occupants,world,{safeVisualStep,safeLimbStep});
   const entryButton=find('walk-door');
   entryButton.disabled=true;
   entryButton.setAttribute('aria-busy','true');
@@ -65,7 +73,7 @@ function mount(renderer) {
   }
   const audio=makeNightSound();
   const controller=makeFirstPerson({
-    THREE,canvas:surface,world,width:WORLD.w,height:WORLD.h,obstacles,occupants,
+    THREE,canvas:surface,world,width:WORLD.w,height:WORLD.h,obstacles:()=>obstacles.map(fixtureCollisionRect),occupants,
     onStep:()=>audio.step(),
     onMove:({distance})=>{
       walked+=distance;
@@ -176,9 +184,9 @@ function mount(renderer) {
   });
   // Picking uses the same fixture footprints as navigation. Render meshes can
   // have thousands of triangles, and skinned vertices change on every frame.
-  const fixtureHeight={washer:1.64,dryer:2.36,table:.99,cart:1.02,bench:.76,room:3.15,vending:2.15};
   const interactionBlockers=obstacles.map((fixture,index)=>{
-    const a=world(fixture.x,fixture.y),b=world(fixture.x+fixture.w,fixture.y+fixture.h);
+    const hull=fixtureCollisionRect(fixture);
+    const a=world(hull.x,hull.y),b=world(hull.x+hull.w,hull.y+hull.h);
     return {index,box:new THREE.Box3(new THREE.Vector3(a.x,0,a.z),new THREE.Vector3(b.x,fixtureHeight[fixture.kind]??1.15,b.z))};
   });
   const personTargets=new Map();

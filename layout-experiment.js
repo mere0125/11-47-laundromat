@@ -119,7 +119,10 @@
     const conflicts = layout.obstacles.some(other => other !== fixture &&
       next.x < other.x + other.w + clearance && next.x + next.w + clearance > other.x &&
       next.y < other.y + other.h + clearance && next.y + next.h + clearance > other.y);
-    return !conflicts && originalPeople.every(person => !pointInRect({x: person.homeX, y: person.homeY}, next, 12));
+    return !conflicts && originalPeople.every(person => {
+      const home={x:person.homeX,y:person.homeY};
+      return !fixtureSweepHits(home,home,next);
+    });
   }
 
   function run(layout, {rainMm = 0, seconds = 240, progress, signal} = {}) {

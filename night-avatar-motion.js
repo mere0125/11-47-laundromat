@@ -1,5 +1,5 @@
 /* Poses drive the avatar's normalized human skeleton. Spatial decisions stay in agents.js. */
-export function makeAvatarMotion(T, {world, patrons}) {
+export function makeAvatarMotion(T, {world, patrons, safeVisualStep, safeLimbStep}) {
   const actors = new Map();
   const axisX = new T.Vector3(1, 0, 0);
   const axisY = new T.Vector3(0, 1, 0);
@@ -20,6 +20,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
   const shoulderPosition = new T.Vector3();
   const elbowTarget = new T.Vector3();
   const wristTarget = new T.Vector3();
+  const fingertipTarget = new T.Vector3();
   const forearmDirection = new T.Vector3();
   let paused = false;
   const animationClips = new Map();
@@ -37,6 +38,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
   const fingerNames = ['Index','Middle','Ring','Little'];
   const bodyNames = ['hips','spine','chest','upperChest','neck','head','leftEye','rightEye','leftShoulder','rightShoulder'];
   const arms = ['left','right'];
+  const retraction = [0,.43,.76,1];
   const names = [...bodyNames];
   for (const side of arms) {
     names.push(`${side}UpperArm`,`${side}LowerArm`,`${side}Hand`,`${side}UpperLeg`,`${side}LowerLeg`,`${side}Foot`,`${side}Toes`);
@@ -245,11 +247,35 @@ export function makeAvatarMotion(T, {world, patrons}) {
     result.applyAxisAngle(axisY, yaw).add(rootPosition);
     return result;
   }
+  function shoeFits(leg, x, z, yaw) {
+    const heading = yaw + leg.toeOut;
+    const dx = Math.sin(heading), dz = Math.cos(heading);
+    const width = clamp((leg.a + leg.b) * .126, .076, .112);
+    return safeLimbStep(x-.036*dx, z-.036*dz, x+.130*dx, z+.130*dz, width);
+  }
+  function keepShoeClear(leg, target, yaw) {
+    if (!safeLimbStep || shoeFits(leg, target.x, target.z, yaw)) return target;
+    const previous = leg.actualTarget;
+    const previousFits = previous && shoeFits(leg, previous.x, previous.z, yaw);
+    const x = previousFits ? previous.x : rootPosition.x;
+    const z = previousFits ? previous.z : rootPosition.z;
+    if (!shoeFits(leg, x, z, yaw)) return target;
+    let clear = 0, blocked = 1;
+    for (let i=0;i<6;i++) {
+      const middle = (clear + blocked) / 2;
+      if (shoeFits(leg, x + (target.x-x)*middle, z + (target.z-z)*middle, yaw)) clear=middle;
+      else blocked=middle;
+    }
+    target.x = x + (target.x-x)*clear;
+    target.z = z + (target.z-z)*clear;
+    return target;
+  }
   function beginStep(figure, leg, cycle, turn = false) {
     const yaw = turn ? figure.root.rotation.y : figure.travelYaw;
     const front = turn ? leg.stanceOffset : figure.stride * .275;
     const remaining = turn ? 0 : figure.stride * (1 - cycle);
     const end = landingPoint(leg, front + remaining, yaw, new T.Vector3());
+    keepShoeClear(leg, end, yaw);
     leg.swing = {
       start: (leg.actualTarget || leg.renderTarget).clone(), end, startPhase: cycle, progress: 0,
       elapsed: 0, duration: turn ? .30 : .20, turn, stopping: false, landingYaw: yaw
@@ -285,19 +311,32 @@ export function makeAvatarMotion(T, {world, patrons}) {
       } else rig.angles = {...wanted};
       const {pitch, flex, upperSpread, forearmSpread} = rig.angles;
       rig.upper.getWorldPosition(shoulderPosition);
-      direction.set(side * Math.sin(upperSpread), -Math.cos(pitch) * Math.cos(upperSpread),
-        -Math.sin(pitch) * Math.cos(upperSpread)).applyQuaternion(rootRotation);
-      elbowTarget.copy(shoulderPosition).addScaledVector(direction, rig.a);
-      const forearmPitch = pitch - flex;
-      // The shirt is supported by the folding surface, roughly 94 cm off the street floor.
-      const tableWristHeight = .982;
-      const tablePitch = -Math.acos(clamp((elbowTarget.y - tableWristHeight) / rig.b, 0, 1));
-      const lift = pose === 'fold' ? Math.min(0, tablePitch - forearmPitch) : 0;
-      rig.tableLift = mix(rig.tableLift, lift, dt, 19);
-      const raisedPitch = forearmPitch + rig.tableLift;
-      forearmDirection.set(side * Math.sin(forearmSpread), -Math.cos(raisedPitch) * Math.cos(forearmSpread),
-        -Math.sin(raisedPitch) * Math.cos(forearmSpread)).applyQuaternion(rootRotation);
-      wristTarget.copy(elbowTarget).addScaledVector(forearmDirection, rig.b);
+      for (const pullBack of retraction) {
+        const reach = 1 - pullBack;
+        const armPitch = -.02 + (pitch + .02)*reach;
+        const armSpread = .09 + (upperSpread - .09)*reach;
+        direction.set(side * Math.sin(armSpread), -Math.cos(armPitch) * Math.cos(armSpread),
+          -Math.sin(armPitch) * Math.cos(armSpread)).applyQuaternion(rootRotation);
+        elbowTarget.copy(shoulderPosition).addScaledVector(direction, rig.a);
+        const forearmPitch = armPitch - (.13 + (flex - .13)*reach);
+        const foldPitch = -Math.acos(clamp((elbowTarget.y - .982) / rig.b, 0, 1));
+        if (pullBack === 0) {
+          // Keep the cloth just above the folding surface.
+          const lift = pose === 'fold' ? Math.min(0, foldPitch - forearmPitch) : 0;
+          rig.tableLift = mix(rig.tableLift, lift, dt, 19);
+        }
+        const raisedPitch = forearmPitch + rig.tableLift*reach;
+        const spread = forearmSpread*reach;
+        forearmDirection.set(side * Math.sin(spread), -Math.cos(raisedPitch) * Math.cos(spread),
+          -Math.sin(raisedPitch) * Math.cos(spread)).applyQuaternion(rootRotation);
+        wristTarget.copy(elbowTarget).addScaledVector(forearmDirection, rig.b);
+        if (!safeLimbStep) break;
+        fingertipTarget.copy(wristTarget).addScaledVector(forearmDirection,rig.b*.58);
+        if (safeLimbStep(shoulderPosition.x,shoulderPosition.z,elbowTarget.x,elbowTarget.z,.079,
+          Math.min(shoulderPosition.y,elbowTarget.y)-.079) &&
+          safeLimbStep(elbowTarget.x,elbowTarget.z,fingertipTarget.x,fingertipTarget.z,.070,
+            Math.min(elbowTarget.y,fingertipTarget.y)-.070)) break;
+      }
       aimBone(rig.upper, rig.upperAxis, elbowTarget);
       aimBone(rig.lower, rig.lowerAxis, wristTarget);
     }
@@ -339,6 +378,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
     for (const leg of legs) {
       if (leg.renderTarget) continue;
       leg.planted = landingPoint(leg, leg.stanceOffset, root.rotation.y, new T.Vector3());
+      keepShoeClear(leg,leg.planted,root.rotation.y);
       leg.renderTarget = leg.planted.clone();
       leg.plantYaw = root.rotation.y;
       leg.contact = true;
@@ -390,6 +430,7 @@ export function makeAvatarMotion(T, {world, patrons}) {
           swing.progress = swing.stopFrom + (1 - swing.stopFrom) * finish;
           swing.end.lerp(swing.stopTarget, 1 - Math.exp(-dt * 15));
         }
+        keepShoeClear(leg,swing.end,swing.landingYaw);
         const progress = smooth(swing.progress);
         footTarget.copy(swing.start).lerp(swing.end, progress);
         const lift = swing.turn ? .028 : .030 + clamp(figure.speed / .8, 0, 1) * .030;
@@ -425,6 +466,13 @@ export function makeAvatarMotion(T, {world, patrons}) {
         footTarget.y += Math.max(0, leg.anchor.y * (Math.cos(leg.pitch) - 1) + contactZ * Math.sin(leg.pitch));
       }
       const yaw = leg.swing ? leg.swing.landingYaw : leg.plantYaw;
+      keepShoeClear(leg,footTarget,yaw);
+      leg.renderTarget.x=footTarget.x;
+      leg.renderTarget.z=footTarget.z;
+      if (!leg.swing && leg.planted) {
+        leg.planted.x=footTarget.x;
+        leg.planted.z=footTarget.z;
+      }
       if(!leg.actualTarget)leg.actualTarget=new T.Vector3();
       leg.actualTarget.copy(footTarget);
       goals.push({leg, target: footTarget.clone(), yaw});
@@ -470,16 +518,29 @@ export function makeAvatarMotion(T, {world, patrons}) {
     figure.person=person;
     const {root,bones,style}=figure;
     const coordinate=world(person.x,person.y);
-    const jump=Math.hypot(coordinate.x-figure.visualX,coordinate.z-figure.visualZ)>=.65;
-    // Smooth sub-tile changes of direction without changing anyone's simulated location.
-    const follow = jump || !dt ? 1 : 1-Math.exp(-dt*33);
-    figure.visualX += (coordinate.x-figure.visualX)*follow;
-    figure.visualZ += (coordinate.z-figure.visualZ)*follow;
+    const jumps=Math.hypot(coordinate.x-figure.visualX,coordinate.z-figure.visualZ)>=.65;
+    // Follow the physical route. A smoothed line can cut a corner that the route went around.
+    const follow = jumps || !dt ? 1 : 1-Math.exp(-dt*33);
+    let x = figure.visualX + (coordinate.x-figure.visualX)*follow;
+    let z = figure.visualZ + (coordinate.z-figure.visualZ)*follow;
+    let jump = jumps;
+    if (safeVisualStep && !safeVisualStep(figure.visualX,figure.visualZ,x,z)) {
+      if (safeVisualStep(coordinate.x,coordinate.z,coordinate.x,coordinate.z)) {
+        x=coordinate.x;
+        z=coordinate.z;
+        jump=true;
+      } else {
+        x=figure.visualX;
+        z=figure.visualZ;
+      }
+    }
+    figure.visualX=x;
+    figure.visualZ=z;
     const dx=figure.lastX===null?0:figure.visualX-figure.lastX;
     const dz=figure.lastZ===null?0:figure.visualZ-figure.lastZ;
     const distance=jump?0:Math.hypot(dx,dz);
     if(jump){
-      for(const leg of figure.legs){leg.planted=null;leg.contact=false;leg.swing=null;leg.renderTarget=null;}
+      for(const leg of figure.legs){leg.planted=null;leg.contact=false;leg.swing=null;leg.renderTarget=null;leg.actualTarget=null;}
       figure.gaitActive=false;figure.startDistance=0;figure.hipDrop=0;
     }
     const speed=dt>0?distance/dt:0;

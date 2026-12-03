@@ -88,6 +88,22 @@ function registerLandmark(mind,id,data){
   mind.landmarks.set(id,{...old,...data,id,offsetX:data.x-mind.person.homeX,offsetY:data.y-mind.person.homeY,reference:'starting place',firstSeen:old?.firstSeen??elapsed,seenAt:elapsed,visited:old?.visited||0});
   if(!sharedLandmarks.has(id))sharedLandmarks.set(id,new Set());sharedLandmarks.get(id).add(mind.person.id);
 }
+function rememberFixture(mind,rect,index){
+  const remembered=mind.objects.get(index);
+  if(remembered)return remembered;
+  const copy={x:rect.x,y:rect.y,w:rect.w,h:rect.h,kind:rect.kind,label:rect.label};
+  mind.edges.clear();
+  mind.objects.set(index,copy);
+  const hull=fixtureCollisionRect(copy),step=BELIEF.step;
+  for(let y=Math.floor(hull.y/step);y<=Math.floor((hull.y+hull.h)/step);y++){
+    for(let x=Math.floor(hull.x/step);x<=Math.floor((hull.x+hull.w)/step);x++){
+      const k=y*BELIEF.cols+x;
+      if(k>=0&&k<mind.belief.length&&pointInRect(cellPoint(k),hull))mind.belief[k]=2;
+    }
+  }
+  return copy;
+}
+
 function senseAgent(mind){
   mind.visible.clear();
   mind.visibleObjects.clear();
@@ -103,12 +119,7 @@ function senseAgent(mind){
     if(!sensedRectPoint(mind,rect))return;
     mind.visibleObjects.add(index);
     // Object recognition reveals this object's own extent, never a hidden neighbor.
-    const copy={x:rect.x,y:rect.y,w:rect.w,h:rect.h,kind:rect.kind,label:rect.label};
-    if(!mind.objects.has(index))mind.edges.clear();
-    mind.objects.set(index,copy);
-    for(let y=Math.floor(rect.y/step);y<=Math.floor((rect.y+rect.h)/step);y++)for(let x=Math.floor(rect.x/step);x<=Math.floor((rect.x+rect.w)/step);x++){
-      const k=y*BELIEF.cols+x;if(k>=0&&k<mind.belief.length&&pointInRect(cellPoint(k),copy))mind.belief[k]=2;
-    }
+    const copy=rememberFixture(mind,rect,index);
     if(['washer','dryer','table','bench','vending'].includes(rect.kind)){
       const snapshot=laundryMachines.has(index)?machineObservation(laundryMachines.get(index),p.id):{status:'usable'};
       registerLandmark(mind,laundryMachines.has(index)?machineId(index):`place-${index}`,{name:rect.label,kind:rect.kind,rect:copy,index,x:rect.x+rect.w/2,y:rect.y+rect.h/2,...snapshot});
@@ -131,26 +142,30 @@ function beliefPath(mind,end){
   const open=[],cost=new Float64Array(mind.belief.length).fill(Infinity),came=new Int32Array(mind.belief.length).fill(-1),closed=new Uint8Array(mind.belief.length);
   const heuristic=k=>Math.hypot(k%cols-target%cols,Math.floor(k/cols)-Math.floor(target/cols));
   const knownRects=[...mind.objects.values()];
-  const blocked=(a,b)=>knownRects.some(rect=>lineIntersectsRect(a,b,rect));
+  const blocked=(a,b)=>knownRects.some(rect=>fixtureSweepHits(a,b,rect));
+  if(blocked(end,end))return null;
+  if(source===target)return blocked(start,end)?null:[{x:end.x,y:end.y}];
   const push=(k,f)=>{let i=open.length;open.push({k,f});while(i){const p=(i-1)>>1;if(open[p].f<=f)break;open[i]=open[p];i=p;}open[i]={k,f};};
   const pop=()=>{const first=open[0],last=open.pop();if(open.length){let i=0;while(i*2+1<open.length){let j=i*2+1;if(j+1<open.length&&open[j+1].f<open[j].f)j++;if(last.f<=open[j].f)break;open[i]=open[j];i=j;}open[i]=last;}return first.k;};
   cost[source]=0;push(source,heuristic(source));
   while(open.length){
     const k=pop();if(closed[k])continue;closed[k]=1;
     if(k===target){
-      const path=[{x:end.x,y:end.y}];let cur=k;
-      while(cur!==source){path.unshift(cellPoint(cur));cur=came[cur];if(cur<0)return null;}
-      if(path.length&&blocked(start,path[0]))return null;
-      if(path.length>1&&blocked(path[path.length-2],end))return null;
+      const path=[{x:end.x,y:end.y}];
+      for(let cur=came[k];cur!==source;cur=came[cur]){
+        if(cur<0)return null;
+        path.unshift(cellPoint(cur));
+      }
       return path;
     }
     const x=k%cols,y=Math.floor(k/cols),a=k===source?start:cellPoint(k);
     for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
       const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=BELIEF.rows)continue;
-      const n=ny*cols+nx,b=cellPoint(n);
+      const n=ny*cols+nx,b=n===target?end:cellPoint(n);
       if(!legalPoint(b)||mind.belief[n]===2)continue;
       const edgeKey=Math.min(k,n)*mind.belief.length+Math.max(k,n);
-      let blockedEdge=k===source?blocked(a,b):mind.edges.get(edgeKey);
+      const centerEdge=k!==source&&n!==target;
+      let blockedEdge=centerEdge?mind.edges.get(edgeKey):blocked(a,b);
       if(blockedEdge===undefined){blockedEdge=blocked(a,b);mind.edges.set(edgeKey,blockedEdge);}
       if(blockedEdge)continue;
       if(dx&&dy&&(mind.belief[y*cols+nx]===2||mind.belief[ny*cols+x]===2))continue;
@@ -163,21 +178,37 @@ function beliefPath(mind,end){
   }
   return null;
 }
-function landmarkApproach(mind,landmark){
+function landmarkApproach(mind,landmark,fromSide=false){
   if(!landmark.rect)return {x:landmark.x,y:Math.min(480,landmark.y)};
   const r=landmark.rect;
   let wanted;
-  if(r.kind==='washer')wanted={x:r.x+r.w+23,y:r.y+r.h/2};
-  else if(r.kind==='dryer')wanted={x:r.x-23,y:r.y+r.h/2};
+  const faceGap=MACHINE_DOOR_OVERHANG+PATRON_FIXTURE_RADIUS+4;
+  if(r.kind==='washer')wanted={x:r.x+r.w+faceGap,y:r.y+r.h/2};
+  else if(r.kind==='dryer')wanted={x:r.x-faceGap,y:r.y+r.h/2};
   else if(r.kind==='table')wanted={x:r.x+r.w*(.22+(mind.index%3)*.28),y:r.y+r.h+24};
   else wanted={x:r.x-25,y:r.y+r.h/2};
   const known=[...mind.objects.values()];
-  if(mind.belief[cellIndex(wanted)]!==2&&!known.some(rect=>pointInRect(wanted,rect)))return wanted;
-  // Recognition supplies an affordance, but a remembered cart may cover it.
-  // Pick another nearby tile from this person's map, not the true floor plan.
+  const blocked=point=>known.some(rect=>fixtureSweepHits(point,point,rect));
+  const machine=r.kind==='washer'||r.kind==='dryer';
+  const controls=machine&&!fromSide;
+  const viewFrom=point=>{
+    if(!controls)return true;
+    const frontX=r.kind==='washer'?r.x+r.w+MACHINE_DOOR_OVERHANG:r.x-MACHINE_DOOR_OVERHANG;
+    return [.20,.50,.80].some(offset=>{
+      const panel={x:frontX,y:r.y+r.h*offset};
+      return !known.some(rect=>rect!==r&&lineIntersectsRect(point,panel,fixtureCollisionRect(rect)));
+    });
+  };
+  if(mind.belief[cellIndex(wanted)]!==2&&!blocked(wanted)&&viewFrom(wanted))return wanted;
+  // A cart can force a side approach. Wait where this person can still see the
+  // control panel, using only fixture geometry this person has discovered.
   const candidates=[];
-  for(let k=0;k<mind.belief.length;k++)if(mind.belief[k]===1){const p=cellPoint(k);if(distance(p,wanted)<60&&!known.some(rect=>pointInRect(p,rect)))candidates.push(p);}
-  return candidates.sort((a,b)=>distance(a,wanted)-distance(b,wanted))[0]||wanted;
+  for(let k=0;k<mind.belief.length;k++){
+    if(mind.belief[k]!==1)continue;
+    const p=cellPoint(k),gap=distance(p,wanted);
+    if(gap<(controls?105:60)&&!blocked(p)&&viewFrom(p))candidates.push({p,gap});
+  }
+  return candidates.sort((a,b)=>a.gap-b.gap)[0]?.p||wanted;
 }
 function beginRoute(mind,point,reason,targetId=null){
   const path=beliefPath(mind,point);
@@ -220,12 +251,12 @@ function routeStep(mind,dt){
   const terrainSpeed = typeof routeTerrainSpeed === 'function' ? routeTerrainSpeed(person) : 1;
   const travel=Math.min(d,dt*(mind.role==='attendant' ? .049 : .043)*terrainSpeed);
   const next={x:person.x+(target.x-person.x)/d*travel,y:person.y+(target.y-person.y)/d*travel};
-  if([...mind.objects.values()].some(rect=>lineIntersectsRect(person,next,rect))){finishRoute(mind);mind.decision='That newly seen object cuts across my route. Replanning.';return;}
+  if([...mind.objects.values()].some(rect=>fixtureSweepHits(person,next,rect))){finishRoute(mind);mind.decision='That newly seen object cuts across my route. Replanning.';return;}
   // Physical collision resolution. A hidden obstruction can stop a body, but
   // its distant location is never supplied to the planner in advance.
-  const hit=obstacles.find(rect=>pointInRect(next,rect)||lineIntersectsRect(person,next,rect));
+  const hit=patronFixtureHit(person,next);
   if(hit){
-    mind.contacts++;mind.belief[cellIndex(next)]=2;mind.heading=wanted;senseAgent(mind);
+    mind.contacts++;rememberFixture(mind,hit,obstacles.indexOf(hit));mind.heading=wanted;senseAgent(mind);
     rememberEvent(mind,'A nearby obstruction stopped this step.');finishRoute(mind);mind.scan=1.8;mind.decision='Something blocks this route. I need another way.';return;
   }
   const visitor=globalThis.laundryVisitor;
@@ -361,15 +392,22 @@ function decideAttendant(mind){
     mind.phase='done';mind.person.activity='inspection complete';mind.decision='All 14 machines inspected. Watching for new trouble.';mind.scan=.6;return;
   }
   mind.phase='inspect';
-  for(const mark of options){
-    const closeEnoughToInspect=mark.seenAt>=elapsed-300&&pointRectDistance(mind.person,mark.rect)<75;
-    if(nearLandmark(mind,mark)||(mark.status!=='needs repair'&&closeEnoughToInspect)){
+  function visit(mark,fromSide=false){
+    const faulty=mark.status==='needs repair';
+    const point=landmarkApproach(mind,mark,fromSide);
+    const seenNearby=mark.seenAt>=elapsed-300&&pointRectDistance(mind.person,mark.rect)<75;
+    if(distance(mind.person,point)<23||(!faulty&&seenNearby)){
       mind.heading=Math.atan2(mark.y-mind.person.y,mark.x-mind.person.x);mind.machine=mark.id;
-      mind.phase=mark.status==='needs repair'?'servicing':'checking';mind.workUntil=elapsed+(mind.phase==='servicing'?4000:1100);
-      mind.decision=mind.phase==='servicing'?`${mark.name} has a fault. I can repair it here.`:`Checking ${mark.name} before marking it on my inspection map.`;return;
+      mind.phase=faulty?'servicing':'checking';mind.workUntil=elapsed+(faulty?4000:1100);
+      mind.decision=faulty?`${mark.name} has a fault. I can repair it here.`:`Checking ${mark.name} before marking it on my inspection map.`;
+      return true;
     }
-    if(beginRoute(mind,landmarkApproach(mind,mark),mark.status==='needs repair'?`I remember a fault at ${mark.name}.`:`${mark.name} is on my map but has not been inspected.`,mark.id))return;
+    return beginRoute(mind,point,faulty?`I remember a fault at ${mark.name}.`:`${mark.name} is on my map but has not been inspected.`,mark.id);
   }
+  if(options.some(mark=>visit(mark)))return;
+  // If every panel route is unavailable, inspect a working unit from the aisle.
+  // An actual repair still needs access to the panel.
+  if(!repairs.length&&options.some(mark=>visit(mark,true)))return;
   mind.person.activity='mapping the machine banks';explore(mind);
 }
 function updateLaundryWorld(){
@@ -609,7 +647,7 @@ function admitShiftGuest(number,lingerMs){
   if(occupants.length>=MAX_OCCUPANTS)return false;
   const visitor=globalThis.laundryVisitor;
   const threshold=[{x:511,y:469},{x:483,y:466},{x:538,y:465},{x:508,y:447}];
-  const point=threshold.find(p=>!pointBlocked(p)&&occupants.every(other=>distance(other,p)>35)&&(!visitor?.active||distance(visitor,p)>30));
+  const point=threshold.find(p=>!patronFixtureHit(p)&&occupants.every(other=>distance(other,p)>35)&&(!visitor?.active||distance(visitor,p)>30));
   if(!point)return false;
   const profile=lateVisitor(number);
   if(!profile)return false;
@@ -633,7 +671,7 @@ function removeDepartedShiftGuests(){
 function addLateCrowd(){
   if(occupants.length>=MAX_OCCUPANTS){note('the room is at its 18-person workshop limit');return;}
   const candidates=[];
-  for(let y=60;y<480;y+=47)for(let x=60;x<850;x+=47)if(!pointBlocked({x,y}))candidates.push({x,y,rank:(x*17+y*31)%113});
+  for(let y=60;y<480;y+=47)for(let x=60;x<850;x+=47)if(!patronFixtureHit({x,y}))candidates.push({x,y,rank:(x*17+y*31)%113});
   candidates.sort((a,b)=>a.rank-b.rank);let added=0;
   for(const p of candidates){
     if(occupants.length>=MAX_OCCUPANTS)break;

@@ -3,6 +3,9 @@ const ctx = canvas.getContext("2d");
 const roomPage = document.querySelector("#laundromat");
 
 const WORLD = { w: 900, h: 520, pad: 24 };
+const ROOM_SCALE = {x: 15.2 / WORLD.w, z: 9 / WORLD.h};
+const PATRON_FIXTURE_RADIUS = .388 / Math.min(ROOM_SCALE.x, ROOM_SCALE.z);
+const MACHINE_DOOR_OVERHANG = .14 / ROOM_SCALE.x;
 const colors = {
   paper: "#181432", ink: "#f7e9bd", muted: "rgba(225,210,235,.34)",
   red: "#ff607f", blue: "#6e8cff", cyan: "#4de1d0",
@@ -15,8 +18,8 @@ for (let i = 0; i < 6; i++) obstacles.push({ x: 774, y: 67 + i * 65, w: 84, h: 5
 obstacles.push(
   { x: 290, y: 118, w: 282, h: 58, kind: "table", label: "FOLD 1" },
   { x: 323, y: 314, w: 245, h: 58, kind: "table", label: "FOLD 2" },
-  { x: 625, y: 44, w: 122, h: 138, kind: "room", label: "UTILITY" },
-  { x: 202, y: 428, w: 200, h: 38, kind: "bench", label: "WAIT" },
+  { x: 616, y: 44, w: 88, h: 138, kind: "room", label: "UTILITY" },
+  { x: 202, y: 445, w: 200, h: 38, kind: "bench", label: "WAIT" },
   { x: 650, y: 428, w: 76, h: 50, kind: "vending", label: "SOAP" },
   { x: 148, y: 207, w: 45, h: 72, kind: "cart", label: "CART" },
   { x: 600, y: 244, w: 48, h: 75, kind: "cart", label: "CART" },
@@ -34,10 +37,10 @@ const occupants = [
   { id: "mere", name: "Mere folding", x: 246, y: 272, phase: .4, attention: [.52, .27, .06, .11, .04], coat: "#c5b39e", hair:"#34273e", task:"folding", activity:"folding", prop:"cloth" },
   { id: "window", name: "woman by window", x: 676, y: 215, phase: 2.1, attention: [.49, .28, .08, .10, .05], coat:"#af7996", hair:"#32283f", task:"waiting", activity:"waiting", longHair:true },
   { id: "attendant", name: "night attendant", x: 700, y: 285, phase: 4.2, attention: [.08, .46, .09, .05, .32], coat:"#7a9d9f", hair:"#bcb5c0", task:"checking drums", activity:"checking drums", apron:true },
-  { id: "sleeping", name: "sleeping man", x: 278, y: 409, phase: 5.5, attention: [.09, .06, .20, .57, .08], coat:"#887d9d", hair:"#32293e", task:"dozing", activity:"dozing", seated:true },
-  { id: "bluecoat", name: "blue coat", x: 160, y: 145, phase: 1.3, attention: [.12, .34, .08, .10, .36], coat:"#6b90b0", hair:"#372d42", task:"loading wash", activity:"loading wash", prop:"basket" },
+  { id: "sleeping", name: "sleeping man", x: 278, y: 400, phase: 5.5, attention: [.09, .06, .20, .57, .08], coat:"#887d9d", hair:"#32293e", task:"dozing", activity:"dozing", seated:true },
+  { id: "bluecoat", name: "blue coat", x: 172, y: 145, phase: 1.3, attention: [.12, .34, .08, .10, .36], coat:"#6b90b0", hair:"#372d42", task:"loading wash", activity:"loading wash", prop:"basket" },
   { id: "student", name: "student", x: 556, y: 224, phase: 3.2, attention: [.16, .12, .05, .60, .07], coat:"#b48773", hair:"#2c2637", task:"checking phone", activity:"checking phone", prop:"phone", backpack:true },
-  { id: "reader", name: "reader", x: 380, y: 408, phase: 4.8, attention: [.43, .22, .10, .18, .07], coat:"#889c83", hair:"#c2b5a9", task:"reading", activity:"reading", prop:"book", seated:true },
+  { id: "reader", name: "reader", x: 380, y: 400, phase: 4.8, attention: [.43, .22, .10, .18, .07], coat:"#889c83", hair:"#c2b5a9", task:"reading", activity:"reading", prop:"book", seated:true },
   { id: "scarf", name: "red scarf", x: 595, y: 402, phase: .8, attention: [.17, .60, .05, .09, .09], coat:"#a1879e", hair:"#4b3747", task:"sorting laundry", activity:"sorting laundry", scarf:true, prop:"bag" },
   { id: "raincoat", name: "mustard vest", x: 530, y: 467, phase: 2.7, attention: [.15, .14, .47, .08, .16], coat:"#c7aa62", hair:"#4b3c42", task:"shaking off rain", activity:"shaking off rain", hood:true, prop:"umbrella" },
 ];
@@ -102,6 +105,49 @@ function lineIntersectsRect(a, b, rect) {
   }
   return t1 > .002 && t0 < .998;
 }
+// The floor-plan boxes are used for spatial measurements. Walking also needs
+// the fitted hardware protruding from the cabinets into the aisles.
+const fixtureHullCache = new WeakMap();
+function fixtureCollisionRect(rect) {
+  const existing = fixtureHullCache.get(rect);
+  if (existing) return existing;
+  const hull = {x: rect.x, y: rect.y, w: rect.w, h: rect.h};
+  if (rect.kind === 'washer') hull.w += MACHINE_DOOR_OVERHANG;
+  if (rect.kind === 'dryer') { hull.x -= MACHINE_DOOR_OVERHANG; hull.w += MACHINE_DOOR_OVERHANG; }
+  if (rect.kind === 'room') hull.h += .09 / ROOM_SCALE.z;
+  if (rect.kind === 'vending') hull.h += .055 / ROOM_SCALE.z;
+  if (rect.kind === 'cart') {
+    hull.x -= .018 / ROOM_SCALE.x;
+    hull.w += .036 / ROOM_SCALE.x;
+    hull.y -= .033 / ROOM_SCALE.z;
+    hull.h += .053 / ROOM_SCALE.z;
+  }
+  fixtureHullCache.set(rect, hull);
+  return hull;
+}
+
+function fixtureSweepHits(a, b, rect, radius = PATRON_FIXTURE_RADIUS) {
+  const hull = fixtureCollisionRect(rect);
+  const xMax = hull.x + hull.w, yMax = hull.y + hull.h;
+  if (Math.max(a.x,b.x) < hull.x-radius || Math.min(a.x,b.x) > xMax+radius ||
+      Math.max(a.y,b.y) < hull.y-radius || Math.min(a.y,b.y) > yMax+radius) return false;
+  if (pointInRect(a,hull) || pointInRect(b,hull) || lineIntersectsRect(a,b,hull)) return true;
+  const squaredGap = point => (point.x-clamp(point.x,hull.x,xMax))**2 + (point.y-clamp(point.y,hull.y,yMax))**2;
+  const limit = radius**2;
+  if (squaredGap(a) < limit || squaredGap(b) < limit) return true;
+  const dx=b.x-a.x, dy=b.y-a.y, length=dx*dx+dy*dy;
+  if (!length) return false;
+  for (const x of [hull.x,xMax]) for (const y of [hull.y,yMax]) {
+    const t=clamp(((x-a.x)*dx+(y-a.y)*dy)/length,0,1);
+    if ((x-a.x-dx*t)**2+(y-a.y-dy*t)**2 < limit) return true;
+  }
+  return false;
+}
+
+function patronFixtureHit(a,b=a) {
+  return obstacles.find(rect=>fixtureSweepHits(a,b,rect));
+}
+
 function segmentBlocked(a, b) {
   const own = obstacles.find(rect => pointInRect(a, rect));
   return obstacles.some(rect => rect !== own && lineIntersectsRect(a, b, rect));
@@ -672,7 +718,7 @@ canvas.addEventListener("pointermove", event => {
     x: clamp(dragStart.x + raw.x - dragOrigin.x, WORLD.pad + 8, WORLD.w - WORLD.pad - 8),
     y: clamp(dragStart.y + raw.y - dragOrigin.y, WORLD.pad + 8, WORLD.h - WORLD.pad - 8)
   };
-  if (pointBlocked(point) || segmentBlocked(draggedOccupant,point)) return;
+  if (patronFixtureHit(draggedOccupant,point)) return;
   if (!pointerMoved) {
     if (typeof walking !== "undefined" && walking) {
       walking.person.activity = "waiting here";

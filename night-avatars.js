@@ -5,7 +5,7 @@ import {VRMCore,VRMHumanoid,VRMExpression,VRMExpressionManager,VRMExpressionMorp
 import {tailorWardrobe} from './night-tailoring.js?v=20261203-tailored-final';
 import {fitNightClothes} from './night-clothes.js?v=20261203-tailored-seams';
 import {fitWearable} from './night-wearables.js?v=20261202-koenji';
-import {makeAvatarMotion} from './night-avatar-motion.js?v=20261203-tailored-final';
+import {makeAvatarMotion} from './night-avatar-motion.js?v=20261203-walk-safe';
 
 const height={mere:1.64,window:1.60,attendant:1.74,sleeping:1.68,bluecoat:1.79,student:1.73,reader:1.65,scarf:1.71,raincoat:1.67};
 const cast=Object.keys(height);
@@ -111,8 +111,8 @@ function bindFacialRig(head){
   };
 }
 
-export function makeNightAvatars(scene,people,patrons,world) {
-  const motion=makeAvatarMotion(T,{world,patrons});
+export function makeNightAvatars(scene,people,patrons,world,{safeVisualStep,safeLimbStep}={}) {
+  const motion=makeAvatarMotion(T,{world,patrons,safeVisualStep,safeLimbStep});
   const loader=new GLTFLoader();
   const models=new Map();
   const live=new Map();

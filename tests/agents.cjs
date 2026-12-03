@@ -43,12 +43,26 @@ assert(check(`(()=>{
 })()`));
 console.log('PASS: two roles, private partial maps, forward cone, occlusion, no hidden-map route knowledge, stale observations');
 
+assert(check(`(()=>{
+  const washer=obstacles[0], bench=obstacles.find(rect=>rect.kind==='bench');
+  const byWasher={x:washer.x+washer.w+1,y:washer.y+washer.h/2};
+  const byBench={x:bench.x+bench.w/2,y:bench.y-5};
+  if(pointBlocked(byWasher)||pointBlocked(byBench)||!patronFixtureHit(byWasher)||!patronFixtureHit(byBench))return false;
+  const clear={x:byWasher.x+MACHINE_DOOR_OVERHANG+PATRON_FIXTURE_RADIUS+2,y:byWasher.y};
+  if(patronFixtureHit(clear)||!fixtureSweepHits(clear,{x:byWasher.x-10,y:byWasher.y},washer))return false;
+  const probe=makeMind({id:'clearance-probe',...clear,homeX:clear.x,homeY:clear.y},0);
+  if(!beliefPath(probe,byWasher))return false;
+  rememberFixture(probe,washer,0);
+  return beliefPath(probe,byWasher)===null;
+})()`),'Bodies should clear machine handles and the bench even when their floor point sits outside the footprint');
+
+
 check('resetAgents(); walkingPath=()=>{throw new Error("full-map planner was called");};');
 const report=check(`(()=>{
   let nearest=Infinity,maxContacts=0;
   for(let step=0;step<Number(${Number(process.env.AGENT_TEST_STEPS)||6000});step++){
     elapsed+=${Number(process.env.AGENT_TEST_DT)||100};updateOccupants(${Number(process.env.AGENT_TEST_DT)||100});
-    for(const person of occupants){if(pointBlocked(person))throw Error('penetrated obstacle: '+person.id);}
+    for(const person of occupants){if(patronFixtureHit(person))throw Error('body crossed a fixture: '+person.id);}
     for(const [a,b] of occupantPairs()){nearest=Math.min(nearest,distance(a,b));if(distance(a,b)<22.5)throw Error('agent body overlap');}
     if(step%1000===999)console.log('simulation',Math.round(elapsed/1000),'s',JSON.stringify([...minds.values()].map(m=>({id:m.person.id,phase:m.phase,inspected:m.inspected.size,done:[...m.completed],known:m.landmarks.size}))));
   }
@@ -66,8 +80,8 @@ assert(check('occupants.every(p=>p.x===p.homeX&&p.y===p.homeY)&&roomWalks.size==
 assert(check(`(()=>{
   addLateCrowd();if(occupants.length!==18||minds.size!==18||new Set(occupants.map(p=>p.id)).size!==18)return false;
   if([...minds.values()].filter(m=>m.role==='customer').length!==17)return false;
-  if(occupants.some(p=>pointBlocked(p)))return false;
-  for(let i=0;i<300;i++){elapsed+=100;updateOccupants(100);if(occupants.some(p=>pointBlocked(p)))return false;for(const [a,b]of occupantPairs())if(distance(a,b)<22.5)return false;}
+  if(occupants.some(p=>patronFixtureHit(p)))return false;
+  for(let i=0;i<300;i++){elapsed+=100;updateOccupants(100);if(occupants.some(p=>patronFixtureHit(p)))return false;for(const [a,b]of occupantPairs())if(distance(a,b)<22.5)return false;}
   return sharedFootprints.size>0&&[...sharedLandmarks.values()].some(people=>people.size>1);
 })()`),'18-person crowd must preserve bodies, private minds and aggregate evidence');
 for(const fn of handlers.get('#reset:click')||[])fn();
